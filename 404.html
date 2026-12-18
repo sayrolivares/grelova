@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Page not found – Tune Up</title>
+<!-- Self-contained on purpose: GitHub Pages serves this file for any missing path, at
+     any depth, so relative links to css/ or js/ would break. The only link back goes to
+     the site root, worked out from the address (a project site lives under /repo-name/). -->
+<style>
+  :root { color-scheme: dark light; }
+  html, body { margin: 0; height: 100%; background: #161616; color: #f4f4f4; font: 16px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, system-ui, sans-serif; }
+  @media (prefers-color-scheme: light) { html, body { background: #f0f0f0; color: #141414; } p { color: #545454 !important; } }
+  main { min-height: 100%; display: grid; place-content: center; text-align: center; padding: 24px; }
+  h1 { font-size: 30px; font-weight: 700; letter-spacing: -.02em; margin: 0 0 8px; }
+  p { color: #a8a8a8; margin: 0 0 20px; }
+  a { color: #ffffff; background: #846024; padding: 10px 18px; border-radius: 999px; text-decoration: none; display: inline-block; }
+</style>
+</head>
+<body>
+<main>
+  <h1>This page isn’t here</h1>
+  <p>The address may be mistyped, or the page has moved.</p>
+  <p><a id="home" href="/">Open the app</a></p>
+</main>
+<script>
+  (function () {
+    var seg = location.pathname.split('/')[1];
+    if (/\.github\.io$/.test(location.hostname) && seg) document.getElementById('home').href = '/' + seg + '/';
+  })();
+</script>
+</body>
+</html>

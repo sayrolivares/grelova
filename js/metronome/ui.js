@@ -1,0 +1,936 @@
+/* metronome/ui.js — DOM components, visuals synced to the audio clock, panels.
+   Tempo ownership rule: what you set is what plays.
+     • No program on: the BPM controls set the tempo, full stop.
+     • Tempo trainer on: while stopped, the main tempo IS the trainer's start tempo.
+     • Progressive on: the main tempo controls edit the current stage.
+   Active tools are always shown as pills under the clocks, also in Simple mode. */
+(function (root) {
+  const MN = (root.MN = root.MN || {});
+  const R = MN.rhythm;
+  const { $, $$, svg, el, isTyping, Seg, Toggle } = MN.dom;
+  const playIcon = () => { const s = svg('svg', { viewBox: '0 0 24 24' }); s.append(svg('path', { d: 'M6 4l14 8-14 8z' })); return s; };
+  const fmt = (sec) => { sec = Math.max(0, Math.floor(sec)); const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60; return (h ? h + ':' + String(m).padStart(2, '0') : String(m).padStart(2, '0')) + ':' + String(s).padStart(2, '0'); };
+  const getPath = (o, p) => p.split('.').reduce((a, k) => (a == null ? a : a[k]), o);
+  const noteName = (f, a4) => { const n = MN.notes.nearest(f, a4), c = Math.round(n.cents); return MN.notes.label(n.midi) + (c ? ` ${c > 0 ? '+' : ''}${c}¢` : ''); };
+  function init(store, engine) {
+    const S = () => store.get();
+    const setPath = (path, v, extra) => {
+      const [a, b] = path.split('.');
+      const patch = b === undefined ? { [a]: v } : { [a]: Object.assign({}, S()[a], { [b]: v }) };
+      store.set(Object.assign(patch, extra || {}));
+    };
+    const toastEl = $('#toast'); let toastT;
+    const toast = (msg) => { toastEl.textContent = msg; toastEl.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => toastEl.classList.remove('on'), 2600); };
+    MN.toast = toast;   // shared with the tuner
+    const chime = () => { if (!engine.ctx) return; const t = engine.now() + 0.05; engine.play('bell', 'beat', t, { vel: 0.6 }); engine.play('bell', 'beat', t + 0.35, { vel: 0.6, pitch: 1.5 }); };
+    const tapper = new R.TapTempo();
+
+    /* ================= help, dialogs, about ================= */
+    MN.helpTip = MN.help.init(store);   // { hide }, also used by the tuner
+    MN.dialogs.init();
+    const APP = MN.APP;
+    $('#appVersion').textContent = APP.version;
+    $('#appReleased').textContent = APP.released;
+    $('#xLink').href = APP.links.x;
+    $('#copyDetails').addEventListener('click', async () => {
+      const c = engine.ctx;
+      const text = [
+        `${APP.name} ${APP.version}`,
+        navigator.userAgent,
+        `Screen ${screen.width}×${screen.height}, window ${innerWidth}×${innerHeight}, touch ${navigator.maxTouchPoints > 0 ? 'yes' : 'no'}`,
+        `Audio ${c ? `${c.state}, ${c.sampleRate} Hz` : 'not started'}`,
+      ].join('\n');
+      let ok = false;
+      try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {
+        const ta = el('textarea', { style: 'position:fixed;opacity:0' }); ta.value = text; document.body.append(ta); ta.select();
+        try { ok = document.execCommand('copy'); } catch (err) {} ta.remove();
+      }
+      toast(ok ? 'App details copied. Paste them into your message.' : 'Copy failed; please mention your device and browser instead.');
+    });
+    new Toggle('#helpToggle').bind(store, 'help').onPick = (on) => { store.set({ help: on }); toast(on ? 'Help hints on: hover over or tap any control' : 'Help hints off'); };
+
+    /* ================= audio gate & device state ================= */
+    const gate = $('#gate'), gateTitle = $('#gateTitle'), gateText = $('#gateText'), gateBtn = $('#gateBtn');
+    let gateMode = 'first';
+    const seen = () => MN.storage.get('metronome.v1.audioOk');
+    /* The app opens on the tuner, so the first-visit prompt waits until the metronome is
+       actually opened, and leaves with it. */
+    window.addEventListener('mn:view', (e) => {
+      if (e.detail.view === 'metronome' && gateMode === 'first' && !seen() && !engine.ctx) gate.classList.remove('hidden');
+      else if (e.detail.view !== 'metronome' && gateMode === 'first') gate.classList.add('hidden');
+      /* Leaving the metronome stops it completely, as the Stop button does: the click goes
+         silent, the bar, count-in, trainer and practice position are reset (a run of 10 s
+         or more goes to the practice log as usual). Coming back finds it stopped; nothing
+         restarts on its own. */
+      if (e.detail.view !== 'metronome' && (engine.running || engine.practiceElapsed() > 0)) stopAll();
+    });
+    const showGate = (mode) => {
+      gateMode = mode;
+      if (mode === 'resume') { gateTitle.textContent = 'Sound paused'; gateText.textContent = 'Your device paused the audio, for example after a call or when another app took over. Tap to bring the sound back.'; gateBtn.textContent = 'Resume sound'; gate.classList.add('soft'); }
+      gate.classList.remove('hidden');
+    };
+    gateBtn.addEventListener('click', async () => {
+      try {
+        await engine.init(); await engine.resume();
+        gate.classList.add('hidden');
+        MN.storage.set('metronome.v1.audioOk', '1');
+        if (gateMode === 'resume') engine.tick();
+      } catch (e) { toast(e.message || 'Audio could not start'); }
+    });
+    const anyTone = () => refOn || genOn;
+    let lastErrorToast = 0;
+    engine.on((type, data) => {
+      if (type === 'audiostate') {
+        if ((data.state === 'suspended' || data.state === 'interrupted') && (engine.running || anyTone())) setTimeout(() => {
+          if (engine.ctx && engine.ctx.state !== 'running' && (engine.running || anyTone())) showGate('resume');
+        }, 700);
+        if (data.state === 'running' && gateMode === 'resume') gate.classList.add('hidden');
+      }
+      if (type === 'recovered') { setTone('ref', false); setTone('gen', false); toast('Audio output restarted'); }
+      if (type === 'error' && performance.now() - lastErrorToast > 8000) { lastErrorToast = performance.now(); console.warn(data); }
+    });
+    /* any touch or key is a user gesture that lets the browser resume audio */
+    document.addEventListener('pointerdown', () => engine.resumeIfNeeded(), true);
+    document.addEventListener('keydown', () => engine.resumeIfNeeded(), true);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) { engine.resumeIfNeeded(); engine.tick(); } else store.flush(); });
+    window.addEventListener('pagehide', () => store.flush());
+
+    /* ================= theme, mode, tabs ================= */
+    /* ---- preferences: theme, palette, language and music notation ---- */
+    const T = MN.notation, I = MN.i18n;
+    new Seg('#themeSeg').bind(store, 'theme');
+    const langSelect = $('#langSelect');
+    for (const l of T.LANGS) langSelect.append(el('option', { value: l.id, text: l.name, lang: l.id }));   // each in its own language
+    langSelect.addEventListener('change', () => store.set({ lang: langSelect.value }));
+    /* systems in the order a musician would look for them, each named in the interface language */
+    const SYSTEM_NAMES = { us: 'American', uk: 'British', de: 'German', nl: 'Dutch', it: 'Italian', fr: 'French', es: 'Spanish' };
+    const notationList = $('#notationList');
+    function sampleLine(id) { const x = T.systemSample(id); return `${x.notes} · ${x.sharp}, ${x.flat} · ${x.quarter}, ${x.eighth}`; }
+    function renderNotation(s) {
+      notationList.textContent = '';
+      const own = T.langInfo(s.lang).system;
+      const opts = [['auto', 'Same as the language', own]].concat(T.SYSTEM_IDS.map((id) => [id, SYSTEM_NAMES[id], id]));
+      for (const [id, name, sys] of opts) {
+        const on = s.notation === id;
+        notationList.append(el('button', { class: 'notation-opt' + (id === 'auto' ? ' auto' : '') + (on ? ' on' : ''), type: 'button', role: 'radio', 'aria-checked': String(on), dataset: { v: id },
+          onclick: () => store.set({ notation: id }) },
+          el('span', { class: 'on-name', text: id === 'auto' ? name : name }),
+          el('span', { class: 'on-sample', translate: 'no', text: (id === 'auto' ? I.tr(SYSTEM_NAMES[own]) + ' · ' : '') + sampleLine(sys) })));
+      }
+      /* the example: what the current setup shows, glosses included */
+      $('#termsExample').textContent = [T.pitchClass(11, false, true), T.pitchClass(10, true, true), T.pitchClass(6, false, true)].join(', ')
+        + ' · ' + [T.note(4), T.note(8), T.note(16)].join(', ');
+    }
+    const palettesEl = $('#palettes');
+    const checkIcon = () => { const c = svg('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 3, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }); c.append(svg('path', { d: 'M5 12.5l4.5 4.5L19 7.5' })); return c; };
+    function swatch(id, mode) {
+      const t = MN.themes.tokens(id, mode);
+      const g = svg('svg', { viewBox: '0 0 120 64', 'aria-hidden': 'true' });
+      g.append(svg('rect', { width: 120, height: 64, rx: 9, fill: t.bg }));
+      g.append(svg('circle', { cx: 34, cy: 34, r: 18, fill: 'none', stroke: t.lineStrong, 'stroke-width': 1.6 }));
+      g.append(svg('circle', { cx: 34, cy: 16, r: 5, fill: t.accent }));
+      g.append(svg('circle', { cx: 52, cy: 34, r: 3.6, fill: 'none', stroke: t.second, 'stroke-width': 1.6 }));
+      g.append(svg('circle', { cx: 34, cy: 52, r: 3.6, fill: 'none', stroke: t.second, 'stroke-width': 1.6 }));
+      g.append(svg('circle', { cx: 16, cy: 34, r: 3.6, fill: 'none', stroke: t.second, 'stroke-width': 1.6 }));
+      for (const [x, y] of [[46.7, 21.3], [46.7, 46.7], [21.3, 46.7], [21.3, 21.3]]) g.append(svg('circle', { cx: x, cy: y, r: 1.8, fill: t.third }));
+      g.append(svg('rect', { x: 26, y: 31, width: 16, height: 5, rx: 2.5, fill: t.text, opacity: 0.85 }));
+      g.append(svg('rect', { x: 68, y: 10, width: 42, height: 44, rx: 6, fill: t.surface, stroke: t.line }));
+      g.append(svg('rect', { x: 74, y: 17, width: 13, height: 8, rx: 2.5, fill: t.second }));
+      g.append(svg('rect', { x: 90, y: 17, width: 13, height: 8, rx: 2.5, fill: t.surface2 }));
+      g.append(svg('rect', { x: 74, y: 32, width: 29, height: 3, rx: 1.5, fill: t.muted, opacity: 0.6 }));
+      g.append(svg('rect', { x: 74, y: 40, width: 20, height: 3, rx: 1.5, fill: t.third }));
+      return g;
+    }
+    function renderPrefs(s) {
+      const mode = MN.themes.resolveMode(s.theme);
+      palettesEl.innerHTML = '';
+      for (const p of MN.themes.PALETTES) {
+        palettesEl.append(el('button', { class: 'palette' + (p.id === s.palette ? ' on' : ''), 'aria-pressed': String(p.id === s.palette), 'aria-label': `${p.name} palette`,
+          help: `${p.name}::${p.blurb}. Available in light and dark.`, onclick: () => store.set({ palette: p.id }) },
+          swatch(p.id, mode), el('span', { class: 'pn', text: p.name }), el('span', { class: 'pb', text: p.blurb }), el('span', { class: 'check' }, checkIcon())));
+      }
+      langSelect.value = s.lang;
+      renderNotation(s);
+    }
+    $('#prefs-dlg').addEventListener('dlg-open', () => { renderPrefs(S()); renderAccess(S()); });
+
+    /* ---- Settings: section chips scroll the dialog to their section ---- */
+    $$('#setNav [data-go]').forEach((b) => b.addEventListener('click', () => {
+      const box = $('#prefs-dlg .dlg-box'), target = $('#' + b.dataset.go);
+      box.scrollTo({ top: target.offsetTop - 8, behavior: window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    }));
+
+    /* ---- Settings: accessibility, left-handed tuner, floating metronome ---- */
+    const A = MN.themes.A11Y;
+    const stepScale = (key, range, dir) => {
+      const v = MN.themes.clampTo(Math.round((S()[key] + dir * range.step) * 10) / 10, range);
+      if (v !== S()[key]) store.set({ [key]: v });
+    };
+    $('#fsMinus').addEventListener('click', () => stepScale('textScale', A.textScale, -1));
+    $('#fsPlus').addEventListener('click', () => stepScale('textScale', A.textScale, 1));
+    $('#standMinus').addEventListener('click', () => stepScale('standScale', A.standScale, -1));
+    $('#standPlus').addEventListener('click', () => stepScale('standScale', A.standScale, 1));
+    new Toggle('#standSw').bind(store, 'stand');
+    new Toggle('#cvdSw').bind(store, 'cvd');
+    for (const id of ['#leftySw', '#leftySw2']) new Toggle(id).bind(store, 'leftHanded');
+    const contrastSw = new Toggle('#contrastSw', (on) => store.set(on ? { palette: 'contrast', prevPalette: S().palette } : { palette: S().prevPalette || MN.themes.DEFAULT }));
+    const floatSws = ['#floatSw', '#floatSw2'].map((id) => new Toggle(id));   // pressed: js/metronome/mini.js
+    function renderAccess(s) {
+      const pc = (v) => Math.round(v * 100) + '%';
+      $('#fsVal').textContent = pc(s.textScale);
+      $('#fsMinus').disabled = s.textScale <= A.textScale.min; $('#fsPlus').disabled = s.textScale >= A.textScale.max;
+      $('#standVal').textContent = pc(s.standScale);
+      $('#standMinus').disabled = s.standScale <= A.standScale.min; $('#standPlus').disabled = s.standScale >= A.standScale.max;
+      $('#standSizeRow').classList.toggle('off', !s.stand);
+      contrastSw.show(s.palette === 'contrast');
+      floatSws.forEach((t) => t.show(s.floating));
+    }
+    if (window.matchMedia) {
+      const mq = window.matchMedia('(prefers-color-scheme: dark)');
+      const onSys = () => { if (S().theme === 'auto') renderPrefs(S()); };
+      mq.addEventListener ? mq.addEventListener('change', onSys) : mq.addListener(onSys);
+    }
+
+    /* ---- every place that names a note value follows the chosen terminology ---- */
+    function applyTerms(s) {
+      const { num, den } = s.sig;
+      const compound = R.isCompound(s.sig);
+      const felt = compound && s.sig.compound;
+      $('#beatUnit').dataset.help = `Beat unit::Each BPM count is ${T.a(T.note(den, { dotted: felt }))}.` + (felt ? ' In compound feel, the beat is a dotted note.' : '');
+      $('#sigDen').dataset.help = `Beat unit::The note that gets one beat: 2 = ${T.note(2)}, 4 = ${T.note(4)}, 8 = ${T.note(8)}, 16 = ${T.note(16)}.`;
+      $('#compoundSeg').dataset.help = compound
+        ? `Compound feel::Pulses counts every ${T.note(den)} (${num} beats per bar). Dotted beats groups them in threes (${num / 3} beats per bar) and the tempo counts ${T.note(den, { dotted: true, plural: true })}.`
+        : 'Compound feel::Available for compound meters such as 6/8, 9/8 and 12/8.';
+      $('#feelSeg [data-v="dotted"]').dataset.help = `Dotted::${T.note(8, { dotted: true, capital: true })} plus ${T.note(16)}, a 3:1 ratio. Works on even subdivisions.`;
+      $('#feelSeg [data-v="swing"]').dataset.help = `Swing::Long-short pairs in a 2:1 ratio, the jazz triplet feel. Works on even subdivisions.`;
+      $$('#sigPicks .sig').forEach((b) => {
+        const n = +b.dataset.num, d = +b.dataset.den;
+        const c = R.isCompound({ num: n, den: d });
+        b.dataset.help = `${n}/${d}::` + (c
+          ? `${n / 3} dotted beats per bar, each ${T.a(T.note(d, { dotted: true }))}; or ${n} pulses, each ${T.a(T.note(d))}.`
+          : `${n} beats per bar, each ${T.a(T.note(d))}.`) + ' Changing the meter resets the accent pattern.';
+      });
+      $$('#subPicker .sub-btn').forEach((b) => {
+        const n = +b.dataset.n; const [l1, l2] = T.subLabel(n);
+        b.querySelector('.sl1').textContent = l1;
+        b.querySelector('.sl2').textContent = l2;
+        b.dataset.help = `${l1}${l2 ? ' · ' + l2 : ''}::${subHelp(n)}`;
+      });
+    }
+    const subHelp = (n) => ({
+      1: 'The beat only, with no subdivision.',
+      2: `Two even pulses per beat (1 &): ${T.subLong(2)} when the beat is ${T.a(T.note(4))}.`,
+      3: `Three pulses per beat (1 trip let): ${T.subLong(3)} when the beat is ${T.a(T.note(4))}. In 6/8 felt in dotted beats, these are the ${T.note(8, { plural: true })}.`,
+      4: `Four pulses per beat (1 e & a): ${T.subLong(4)} when the beat is ${T.a(T.note(4))}.`,
+      6: `Six pulses per beat, two triplets: ${T.subLong(6)} when the beat is ${T.a(T.note(4))}.`,
+      8: `Eight pulses per beat: ${T.subLong(8)} when the beat is ${T.a(T.note(4))}.`,
+    }[n]);
+    new Seg('#modeSeg', null, 'mode').bind(store, 'mode');
+    new Seg('#tabs', null, 'panel').bind(store, 'panel');
+    const openPanel = (panel) => { store.set({ mode: 'advanced', panel }); requestAnimationFrame(() => $('#tabs').scrollIntoView({ behavior: 'smooth', block: 'start' })); };
+
+    /* ================= tempo ================= */
+    const bpmNum = $('#bpmNum'), marking = $('#marking'), slider = $('#bpmSlider'), bpmInput = $('#bpmInput'), beatUnit = $('#beatUnit');
+    const stageIndexNow = (s) => {
+      if (engine.running && engine.progStage >= 0) return engine.progStage;
+      const st = R.progressiveStage(s.progressive.stages, engine.programElapsed());
+      return st ? st.index : 0;
+    };
+    const setBpm = (v) => {
+      const s = S();
+      const n = Number(v);
+      if (!Number.isFinite(n)) { bpmInput.value = s.bpm; return; }
+      const bpm = R.clamp(Math.round(n), 20, s.maxBpm);
+      if (bpm === s.bpm) { if (document.activeElement !== bpmInput) bpmInput.value = bpm; return; }
+      const patch = { bpm };
+      if (s.progressive.enabled && s.progressive.stages.length) {
+        const i = stageIndexNow(s);
+        const stages = s.progressive.stages.map((x) => Object.assign({}, x));
+        if (stages[i]) stages[i].bpm = bpm;
+        patch.progressive = Object.assign({}, s.progressive, { stages });
+      } else if (s.trainer.enabled && !engine.running) {
+        patch.trainer = Object.assign({}, s.trainer, { start: bpm });
+      }
+      store.set(patch);
+      if (engine.running) engine.tempoTouched();
+    };
+    slider.addEventListener('input', () => setBpm(slider.value));
+    const commitInput = () => {
+      const raw = bpmInput.value.trim();
+      if (raw === '') { bpmInput.value = S().bpm; return; }
+      setBpm(raw);
+      bpmInput.value = S().bpm;
+    };
+    bpmInput.addEventListener('change', commitInput);
+    bpmInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { commitInput(); bpmInput.blur(); } });
+    bpmInput.addEventListener('focus', () => bpmInput.select());
+    bpmInput.addEventListener('wheel', (e) => { if (document.activeElement === bpmInput) e.preventDefault(); }, { passive: false });
+    $$('.steps .chip').forEach((b) => b.addEventListener('click', () => setBpm(S().bpm + +b.dataset.step)));
+    /* ± buttons: click = 1 BPM, hold = repeat */
+    for (const [id, d] of [['#bpmMinus', -1], ['#bpmPlus', 1]]) {
+      const b = $(id); let t1 = null, t2 = null, held = false;
+      const stop = () => { clearTimeout(t1); clearInterval(t2); t1 = t2 = null; };
+      b.addEventListener('pointerdown', (e) => {
+        stop(); held = false;
+        try { b.setPointerCapture(e.pointerId); } catch (err) {}
+        t1 = setTimeout(() => { held = true; t2 = setInterval(() => setBpm(S().bpm + d), 70); }, 450);
+      });
+      ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((ev) => b.addEventListener(ev, stop));
+      b.addEventListener('click', () => { if (!held) setBpm(S().bpm + d); held = false; });
+      window.addEventListener('blur', stop);
+    }
+
+    /* ================= tap tempo ================= */
+    const tapBtn = $('#tapBtn'), beatcount = $('#beatcount');
+    const doTap = () => {
+      const bpm = tapper.tap(performance.now() / 1000);
+      tapBtn.classList.add('flash'); setTimeout(() => tapBtn.classList.remove('flash'), 90);
+      if (bpm) setBpm(bpm);
+      if (!engine.running) { beatcount.textContent = bpm ? `tapped · ${tapper.count()} taps` : 'tap again…'; beatcount.className = 'beatcount live'; }
+    };
+    tapBtn.addEventListener('pointerdown', (e) => { if (e.button === 0 || e.pointerType !== 'mouse') { e.preventDefault(); doTap(); } });
+    tapBtn.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); doTap(); } });
+
+    /* ================= transport ================= */
+    const playBtn = $('#playBtn');
+    let runStartBpm = null;
+    const syncTransport = () => {
+      playBtn.classList.toggle('playing', engine.running);
+      playBtn.setAttribute('aria-label', engine.running ? 'Pause' : 'Play');
+    };
+    const start = async () => {
+      try { await engine.start(); }
+      catch (e) { toast(e.message || 'Audio could not start'); return; }
+      if (!engine.running) return;
+      gate.classList.add('hidden');
+      MN.storage.set('metronome.v1.audioOk', '1');
+      if (runStartBpm === null) runStartBpm = S().bpm;
+    };
+    const pause = () => engine.stop();
+    /* The log keeps its configuration in English ("sixteenths swing, trainer 60→100") and
+       shows it in the language in use. */
+    const SUB_KEYS = { 1: 'quarters', 2: 'eighths', 3: 'triplets', 4: 'sixteenths', 6: 'sextuplets', 8: 'thirty-seconds' };
+    const SUB_FROM = { quarters: 1, crotchets: 1, eighths: 2, quavers: 2, triplets: 3, sixteenths: 4, semiquavers: 4, sextuplets: 6, 'thirty-seconds': 8, demisemiquavers: 8 };
+    function configText(config) {
+      return String(config || '').split(', ').map((part) => {
+        const m = /^([a-z-]+)(?: \([^)]*\))?(?: (swing|shuffle|dotted))?$/.exec(part);
+        if (m && SUB_FROM[m[1]]) return T.subName(SUB_FROM[m[1]]) + (m[2] ? ' ' + I.tr(m[2]).toLowerCase() : '');
+        return I.tr(part);
+      }).join(', ');
+    }
+    const logRun = (s, dur) => {
+      const parts = [];
+      if (s.subdivision > 1) parts.push(SUB_KEYS[s.subdivision] + (s.feel !== 'straight' && s.subdivision % 2 === 0 ? ' ' + s.feel : ''));
+      if (s.trainer.enabled) parts.push(`trainer ${s.trainer.start}→${s.trainer.target}`);
+      if (s.progressive.enabled) parts.push('progressive');
+      if (s.silent.enabled) parts.push(`silent ${s.silent.play}/${s.silent.silence}`);
+      if (s.poly.enabled) parts.push(`poly ${R.beatsPerBar(s.sig)}:${s.poly.against}`);
+      store.addSession({ date: Date.now(), duration: dur, startBpm: runStartBpm, endBpm: s.bpm, sig: `${s.sig.num}/${s.sig.den}`, name: s.sessionName || '', config: parts.join(', ') || 'plain beat' });
+      todayCache = null;
+      renderHistory();
+    };
+    const stopAll = () => {
+      const s = S();
+      const dur = engine.practiceElapsed();
+      engine.reset();
+      if (dur >= 10 && runStartBpm !== null) logRun(s, dur);
+      runStartBpm = null;
+      if (s.trainer.enabled && s.bpm !== s.trainer.start) store.set({ bpm: s.trainer.start }, 'program');
+      else if (s.progressive.enabled && s.progressive.stages.length && s.bpm !== s.progressive.stages[0].bpm) store.set({ bpm: s.progressive.stages[0].bpm }, 'program');
+      resetVisual(); syncTransport(); updateClocks(); renderStatus(); renderStages();
+    };
+    playBtn.addEventListener('click', () => (engine.running ? pause() : start()));
+    $('#stopBtn').addEventListener('click', stopAll);
+
+    engine.on((type, data) => {
+      if (type === 'start' || type === 'stop') { syncTransport(); renderStatus(); }
+      if (type === 'trainer-done') toast(`Target reached: ${data.bpm} BPM`);
+      if (type === 'progressive-done') { toast('Progression complete'); if (S().timer.notify) chime(); stopAll(); }
+      if (type === 'stage') { renderStages(); renderStatus(); if (data.index > 0) toast(`Stage ${data.index + 1}: ${data.bpm} BPM`); }
+    });
+
+    /* ================= beats: the ring, or the row ================= */
+    /* Two views of the same bar, chosen in Beat view. Circle: the beats round a ring, like a
+       clock. Row: the bar as a line read left to right; each beat is a ball that swells when
+       it sounds, with its subdivisions after it. Both use the same markers, so everything
+       that lights them (onBeat, onSub, onPoly) is shared. */
+    const ring = $('#ring'), ringWrap = $('#ringWrap');
+    const CX = 200, CY = 200, RAD = 170, PRAD = 128, ROW_Y = 38, PAD = 34;   // PAD leaves room for a ball at 1.4×
+    let markers = [], labels = [], subDots = {}, polyMarkers = [], pendArm, pendBob, ringKey = '';
+    const polar = (deg, r) => [CX + r * Math.cos((deg - 90) * Math.PI / 180), CY + r * Math.sin((deg - 90) * Math.PI / 180)];
+    function buildRing(s) {
+      const bpb = R.beatsPerBar(s.sig), row = s.beatView === 'row';
+      const key = JSON.stringify([bpb, s.accents, s.subdivision, s.subPattern, s.feel, s.poly, s.pendulum, row]);
+      if (key === ringKey) return; ringKey = key;
+      ring.innerHTML = ''; markers = []; labels = []; subDots = {}; polyMarkers = [];
+      ringWrap.classList.toggle('row-view', row);
+      /* where beat i (plus a fraction of a beat) sits, and how much room one beat has */
+      /* the row ends on the last beat, or after its subdivisions when there are any */
+      const cells = s.subdivision > 1 ? bpb : bpb - 1, end = cells ? 400 - PAD : 200;
+      const span = row ? (cells ? (400 - 2 * PAD) / cells : 400 - 2 * PAD) : (2 * Math.PI * RAD) / bpb;
+      const at = row ? (i, f = 0) => [cells ? PAD + (i + f) * span : 200, ROW_Y] : (i, f = 0) => polar((i + f) * 360 / bpb, RAD);
+      ring.setAttribute('viewBox', row ? `0 0 400 ${s.poly.enabled ? 128 : 78}` : '0 0 400 400');
+      ring.append(row ? svg('line', { x1: cells ? PAD : 200, y1: ROW_Y, x2: end, y2: ROW_Y, class: 'ring-track' }) : svg('circle', { cx: CX, cy: CY, r: RAD, class: 'ring-track' }));
+      const n = s.subdivision;
+      /* row: a beat's subdivisions share the space between its ball and the next, clear of
+         both, so the balls shrink only as far as the dots need (about 11 units each) */
+      const mr = row ? Math.min(20, span / (n > 1 ? 2.6 : 3), Math.max(span * 0.2, (span - 11 * n) / 2 - 3)) : 1.5 * Math.min(13, span / 3.2);
+      const level = (i) => (s.accents[i] === undefined ? 1 : s.accents[i]);
+      const radius = (i) => mr * [0.5, 0.72, 0.86, 1][level(i % bpb)];
+      /* in the row the dots spread evenly over the line between one ball's edge and the next */
+      const subAt = row ? (i, f) => { const a = radius(i), b = radius(i + 1); return at(i, (a + f * (span - a - b)) / span); } : at;
+      const gap = row ? span - 2 * mr : span;
+      const sr = Math.min(1.5, gap / Math.max(1, n) / 9);   // subdivision dots: 1.5× unless they'd touch
+      const offsets = R.subOffsets(n, s.feel);
+      for (let i = 0; i < bpb; i++) for (let j = 1; j < n; j++) {
+        const [x, y] = subAt(i, offsets[j]);
+        const lvl = s.subPattern[j] === undefined ? 1 : s.subPattern[j];
+        const d = svg('circle', { cx: x, cy: y, r: (lvl === 2 ? 4.2 : 3) * sr, class: 'sub-dot' + (lvl === 0 ? ' off' : lvl === 2 ? ' acc' : '') });
+        ring.append(d); subDots[`${i}-${j}`] = d;
+      }
+      for (let i = 0; i < bpb; i++) {
+        const [x, y] = at(i);
+        const c = svg('circle', { cx: x, cy: y, r: radius(i), class: 'beat-marker ' + ['silent', '', 'medium', 'strong'][level(i)] });
+        ring.append(c); markers.push(c);
+        const t = bpb <= 16 && svg('text', { x, y: y + 0.5, class: 'beat-label' });
+        if (t) { t.style.fontSize = Math.round(Math.max(9, Math.min(15, mr * 0.75))) + 'px'; t.textContent = i + 1; ring.append(t); labels[i] = t; }
+        for (const e of [c, t]) if (e) e.style.transformOrigin = `${x}px ${y}px`;   // a ball and its number grow about the ball's centre
+      }
+      if (s.poly.enabled) {
+        const n = s.poly.against;
+        if (row) ring.append(svg('line', { x1: PAD, y1: 104, x2: 400 - PAD, y2: 104, class: 'poly-ring' }));
+        else ring.append(svg('circle', { cx: CX, cy: CY, r: PRAD, class: 'poly-ring' }));
+        for (let k = 0; k < n; k++) {
+          const [x, y] = row ? [PAD + (k * (400 - 2 * PAD)) / n, 104] : polar((k * 360) / n, PRAD);
+          const c = svg('circle', { cx: x, cy: y, r: row ? Math.min(9.75, (400 - 2 * PAD) / n / 3) : 9.75, class: 'poly-marker' }); ring.append(c); polyMarkers.push(c);
+        }
+      }
+      if (s.pendulum && !row) {   // inside the ring, under the first beat, swinging about the centre
+        pendArm = svg('line', { x1: CX, y1: 82, x2: CX, y2: 64, class: 'pendulum' });
+        pendBob = svg('circle', { cx: CX, cy: 60, r: 5, class: 'pendulum-bob' });
+        ring.append(pendArm, pendBob);
+      } else pendArm = pendBob = null;
+      curBeat = -1;
+    }
+    let curBeat = -1, lastBeatTime = 0, lastBeatDur = 0.5, beatParity = 0;
+    const resetHooks = [];
+    function resetVisual() {
+      for (const fn of resetHooks) { try { fn(); } catch (e) { console.error(e); } }
+      markers.forEach((m) => m.classList.remove('on', 'muted-bar', 'countin'));
+      labels.forEach((l) => l && l.classList.remove('on', 'muted-bar'));
+      for (const k in subDots) subDots[k].classList.remove('on');
+      polyMarkers.forEach((m) => m.classList.remove('on'));
+      $$('.accent-cell.live').forEach((c) => c.classList.remove('live'));
+      curBeat = -1; beatcount.textContent = ''; beatcount.className = 'beatcount';
+      if (pendArm) { pendArm.style.transform = ''; pendBob.style.transform = ''; }
+    }
+    function onBeat(ev) {
+      const s = S();
+      lastBeatTime = ev.time; lastBeatDur = ev.beatDur; beatParity ^= 1;
+      if (s.visual !== 'off') {
+        if (curBeat >= 0 && markers[curBeat]) { markers[curBeat].classList.remove('on', 'muted-bar', 'countin'); if (labels[curBeat]) labels[curBeat].classList.remove('on', 'muted-bar'); }
+        const m = markers[ev.beat];
+        if (m) {
+          m.classList.add('on');
+          if (ev.silent) m.classList.add('muted-bar');
+          if (ev.countIn) m.classList.add('countin');
+          else if (labels[ev.beat]) { labels[ev.beat].classList.add('on'); if (ev.silent) labels[ev.beat].classList.add('muted-bar'); }
+        }
+        if (s.visual === 'full' && !ev.silent && !s.muted) {
+          const strong = ev.accent === 3 ? 1 : ev.accent === 2 ? 0.7 : 0.45;
+          bpmNum.animate([{ transform: 'scale(1)' }, { transform: `scale(${1 + 0.03 * strong})` }, { transform: 'scale(1)' }], { duration: 170, easing: 'ease-out' });
+        }
+      }
+      curBeat = ev.beat;
+      if (ev.countIn) { beatcount.textContent = `count-in ${ev.countInBar} · ${ev.beat + 1}`; beatcount.className = 'beatcount countin'; }
+      else if (ev.silent) { beatcount.textContent = `silent · ${ev.beat + 1} of ${ev.beats}`; beatcount.className = 'beatcount silent'; }
+      else { beatcount.textContent = `bar ${ev.bar + 1} · ${ev.beat + 1} of ${ev.beats}`; beatcount.className = 'beatcount live'; }
+      $$('.accent-cell').forEach((c, i) => c.classList.toggle('live', i === ev.beat && !ev.countIn));
+    }
+    function onSub(ev) {
+      if (S().visual !== 'full' || ev.silent) return;
+      const d = subDots[`${ev.beat}-${ev.sub}`]; if (!d) return;
+      d.classList.add('on');
+      setTimeout(() => d.classList.remove('on'), Math.min(140, (lastBeatDur * 1000) / Math.max(1, S().subdivision) * 0.8));
+    }
+    function onPoly(ev) {
+      if (S().visual === 'off') return;
+      polyMarkers.forEach((m, i) => m.classList.toggle('on', i === ev.idx && !ev.silent));
+    }
+    /* The visual events are taken from the engine here and handed to the ring and to anyone
+       listening (the floating metronome). pump() runs on this page's animation frames, and
+       also on the pop-out window's frames: a page in a background tab gets no frames of its
+       own, but the window floating over it does. */
+    const visualListeners = new Set();
+    function pump() {
+      if (!engine.ctx) return;
+      const lat = engine.ctx.outputLatency || engine.ctx.baseLatency || 0;
+      const now = engine.ctx.currentTime - lat;
+      for (const ev of engine.drain(now)) {
+        if (ev.type === 'beat') onBeat(ev); else if (ev.type === 'sub') onSub(ev); else onPoly(ev);
+        for (const fn of visualListeners) { try { fn(ev); } catch (e) { console.error(e); } }
+      }
+      if (pendArm && engine.running && S().visual !== 'off') {
+        const p = Math.min(1, Math.max(0, (now - lastBeatTime) / lastBeatDur));
+        const ang = 34 * Math.cos(Math.PI * p) * (beatParity ? 1 : -1);
+        pendArm.style.transform = pendBob.style.transform = `rotate(${ang}deg)`;
+      }
+    }
+    function frame() {
+      try { pump(); } catch (e) { console.error(e); }
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+
+    /* ================= clocks & timer ================= */
+    const elapsedEl = $('#elapsed'), remainWrap = $('#remainWrap'), remainEl = $('#remaining'), todayEl = $('#today');
+    let todayCache = null;
+    const todayLogged = () => {
+      const key = new Date().toDateString();
+      if (!todayCache || todayCache.key !== key) { const st = store.stats(); todayCache = { key, v: st ? st.today : 0 }; }
+      return todayCache.v;
+    };
+    let stopping = false;
+    function updateClocks() {
+      const s = S(); const e = engine.practiceElapsed();
+      elapsedEl.textContent = fmt(e);
+      todayEl.textContent = fmt(todayLogged() + e);
+      let remaining = null;
+      if (s.timer.enabled) {
+        const total = s.timer.minutes * 60 + s.timer.seconds;
+        if (total > 0) {
+          remaining = total - e;
+          if (engine.running && remaining <= 0 && !stopping) {
+            stopping = true; stopAll(); stopping = false;
+            toast('Practice time is up'); if (s.timer.notify) chime();
+            return;
+          }
+        }
+      }
+      if (remaining === null && s.progressive.enabled && s.progressive.stages.length && (engine.running || e > 0)) {
+        const st = R.progressiveStage(s.progressive.stages, engine.programElapsed());
+        if (st) remaining = st.remaining;
+      }
+      remainWrap.classList.toggle('hidden', remaining === null);
+      if (remaining !== null) remainEl.textContent = fmt(remaining);
+    }
+    setInterval(updateClocks, 250);   // independent of animation frames, so it also runs in the background
+
+    /* ================= status pills ================= */
+    const statusEl = $('#status');
+    function renderStatus() {
+      const s = S(); const pills = [];
+      const bpb = R.beatsPerBar(s.sig);
+      if (s.muted) pills.push({ label: 'Muted', warn: true, help: 'Muted::The metronome keeps time without sound. Press × or M to unmute.', off: () => store.set({ muted: false }) });
+      if (s.trainer.enabled) pills.push({ label: `Trainer ${s.trainer.start} → ${s.trainer.target} BPM`, help: `Tempo trainer::${s.trainer.step > 0 ? (s.trainer.target >= s.trainer.start ? '+' : '−') + s.trainer.step : ''} BPM every ${s.trainer.every} bar${s.trainer.every > 1 ? 's' : ''}. Click to edit, × to switch off.`, off: () => toggleTool('trainer', false), panel: 'practice' });
+      if (s.progressive.enabled) {
+        const n = s.progressive.stages.length;
+        pills.push({ label: n ? `Progressive · stage ${stageIndexNow(s) + 1} of ${n}` : 'Progressive · no stages', help: 'Progressive practice::The tempo follows the stage list. The tempo controls edit the current stage. Click to edit, × to switch off.', off: () => toggleTool('progressive', false), panel: 'practice' });
+      }
+      if (s.silent.enabled) pills.push({ label: `Silent bars ${s.silent.play} + ${s.silent.silence}`, help: `Silent bars::${s.silent.play} bar${s.silent.play > 1 ? 's' : ''} with sound, then ${s.silent.silence} without. Click to edit, × to switch off.`, off: () => toggleTool('silent', false), panel: 'practice' });
+      if (s.poly.enabled) pills.push({ label: `Polyrhythm ${bpb}:${s.poly.against}`, help: `Polyrhythm::${s.poly.against} pulses against ${bpb} beats in every bar. Click to edit, × to switch off.`, off: () => toggleTool('poly', false), panel: 'practice' });
+      if (s.timer.enabled) pills.push({ label: `Timer ${fmt(s.timer.minutes * 60 + s.timer.seconds)}`, help: 'Practice timer::The metronome stops after this much practice. Click to edit, × to switch off.', off: () => toggleTool('timer', false), panel: 'practice' });
+      statusEl.innerHTML = '';
+      for (const p of pills) {
+        statusEl.append(el('span', { class: 'pill' + (p.warn ? ' warn' : ''), help: p.help },
+          el('button', { class: 'pl', text: p.label, onclick: () => (p.panel ? openPanel(p.panel) : p.off()) }),
+          el('button', { class: 'px', 'aria-label': 'Switch off ' + p.label, text: '×', onclick: p.off })));
+      }
+    }
+
+    /* ================= quick settings ================= */
+    const sigPicks = $('#sigPicks');
+    for (const [num, den] of R.SIGNATURES) {
+      const compound = R.isCompound({ num, den });
+      sigPicks.append(el('button', { class: 'sig', dataset: { num, den }, text: `${num}/${den}`, onclick: () => setSig(num, den),
+        help: `${num}/${den}::${compound ? `${num / 3} dotted beats or ${num} eighth-note pulses per bar.` : `${num} ${den === 2 ? 'half' : den === 8 ? 'eighth' : 'quarter'}-note beats per bar.`} Changing the meter resets the accent pattern.` }));
+    }
+    const setSig = (num, den, compound) => {
+      const s = S();
+      const sig = { num, den, compound: compound === undefined ? s.sig.compound : compound };
+      const same = num === s.sig.num && den === s.sig.den && sig.compound === s.sig.compound;
+      if (same) return;
+      store.set({ sig, accents: R.defaultAccents(sig) });
+    };
+    const sigNum = $('#sigNum');
+    const commitSigNum = () => { const v = Math.round(+sigNum.value); if (!Number.isFinite(v) || v < 1) { sigNum.value = S().sig.num; return; } setSig(R.clamp(v, 1, 32), S().sig.den); };
+    sigNum.addEventListener('change', commitSigNum);
+    sigNum.addEventListener('keydown', (e) => { if (e.key === 'Enter') { commitSigNum(); sigNum.blur(); } });
+    $('#sigDen').addEventListener('change', (e) => setSig(S().sig.num, +e.target.value));
+    const compoundSeg = new Seg('#compoundSeg', (v) => setSig(S().sig.num, S().sig.den, v === 'true'), 'compound');
+
+    const quickSound = $('#quickSound');
+    for (const v of MN.sounds.VOICES) quickSound.append(el('option', { value: v.id, text: v.name }));
+    quickSound.addEventListener('change', () => {
+      const s = S(), id = quickSound.value;
+      const linked = s.soundAccent === s.soundBeat || (s.soundBeat === 'soft-wood' && s.soundAccent === 'warm-wood');
+      const patch = { soundBeat: id };
+      if (linked) patch.soundAccent = id === 'soft-wood' ? 'warm-wood' : id;
+      store.set(patch);
+      engine.preview(id);
+    });
+    $('#quickPreview').addEventListener('click', () => engine.preview(S().soundBeat));
+    new Seg('#countInSeg').bind(store, 'countInBars', Number);
+    $('#masterVol').addEventListener('input', (e) => store.set({ masterVolume: +e.target.value }));
+    $('#muteBtn').addEventListener('click', () => store.set({ muted: !S().muted }));
+    new Seg('#visualSeg').bind(store, 'visual');
+    new Seg('#beatViewSeg').bind(store, 'beatView');
+    new Toggle('#pendulumSw').bind(store, 'pendulum');
+
+    /* ================= rhythm panel ================= */
+    const subPicker = $('#subPicker');
+    const noteIcon = (n) => {
+      const beams = { 1: 0, 2: 1, 3: 1, 4: 2, 6: 2, 8: 3 }[n];
+      const w = 54, h = 34, left = 7, span = n === 1 ? 0 : (w - 16) / (n - 1);
+      const g = svg('svg', { viewBox: `0 0 ${w} ${h}` });
+      for (let i = 0; i < n; i++) {
+        const x = left + i * span, y = 27;
+        g.append(svg('ellipse', { cx: x, cy: y, rx: 3.6, ry: 2.6, class: 'nh', transform: `rotate(-20 ${x} ${y})` }));
+        g.append(svg('line', { x1: x + 3.1, y1: y - 1, x2: x + 3.1, y2: 8, class: 'st', 'stroke-width': 1.3 }));
+      }
+      for (let b = 0; b < beams; b++) g.append(svg('line', { x1: left + 3.1, y1: 8 + b * 3.4, x2: left + (n - 1) * span + 3.1, y2: 8 + b * 3.4, class: 'st', 'stroke-width': 2.4 }));
+      if (n === 3 || n === 6) { const t = svg('text', { x: w / 2, y: 5.5, 'text-anchor': 'middle', class: 'nh', 'font-size': '8', 'font-style': 'italic' }); t.textContent = n; g.append(t); }
+      return g;
+    };
+    for (const sd of R.SUBDIVISIONS) {
+      subPicker.append(el('button', { class: 'sub-btn', dataset: { n: sd.n } },
+        noteIcon(sd.n), el('span', { class: 'sl1', translate: 'no' }), el('span', { class: 'sl2', translate: 'no' })));
+    }
+    const subSeg = new Seg(subPicker, (n) => store.set({ subdivision: +n, subPattern: new Array(+n).fill(1) }), 'n');
+    new Seg('#feelSeg').bind(store, 'feel');
+    $('#subVol').addEventListener('input', (e) => store.set({ subVolume: +e.target.value }));
+    const subPattern = $('#subPattern');
+    function renderSubPattern(s) {
+      subPattern.innerHTML = '';
+      const n = s.subdivision; const off = R.subOffsets(n, s.feel);
+      const names = { 2: I.tr('1 &').split(' '), 3: I.tr('1 trip let').split(' '), 4: I.tr('1 e & a').split(' ') };
+      for (let i = 0; i < n; i++) {
+        const lvl = i === 0 ? 1 : (s.subPattern[i] === undefined ? 1 : s.subPattern[i]);
+        const c = el('button', { class: 'sub-cell' + (i === 0 ? ' main' : ''), dataset: { level: lvl }, 'aria-label': i === 0 ? 'Beat' : `Pulse ${i + 1}: ${['muted', 'normal', 'accented'][lvl]}`, onclick: () => {
+          if (i === 0) return;
+          const p = S().subPattern.slice(); while (p.length < n) p.push(1);
+          p[i] = p[i] === 1 ? 2 : p[i] === 2 ? 0 : 1; store.set({ subPattern: p });
+        } }, el('span', { class: 'pos', translate: 'no', text: names[n] && names[n][i] ? names[n][i] : (i === 0 ? '1' : '·') }));
+        c.style.flexGrow = String(((i + 1 < n ? off[i + 1] : 1) - off[i]) * n);
+        subPattern.append(c);
+      }
+      subPattern.classList.toggle('hidden', n === 1);
+      $('#feelNote').textContent = n === 1 ? 'Choose a subdivision to use a feel' : n % 2 ? 'Feel applies to even subdivisions' : '';
+    }
+    const accentEditor = $('#accentEditor');
+    function renderAccents(s) {
+      accentEditor.innerHTML = '';
+      s.accents.forEach((lvl, i) => accentEditor.append(el('button', { class: 'accent-cell', dataset: { level: lvl }, 'aria-label': `Beat ${i + 1}: ${['silent', 'normal', 'medium', 'strong'][lvl]}`,
+        help: `Beat ${i + 1}: ${['silent', 'normal', 'medium accent', 'strong accent'][lvl]}::Tap to cycle strong → medium → normal → silent.`, onclick: () => {
+          const a = S().accents.slice(); a[i] = (a[i] + 3) % 4; store.set({ accents: a });
+        } }, el('span', { class: 'bar' }), el('span', { class: 'n', text: i + 1 }))));
+    }
+    $('#savePattern').addEventListener('click', () => { const n = $('#patternName').value.trim() || I.tr(`${S().accents.length}-beat pattern`); store.saveAccentPattern(n); $('#patternName').value = ''; renderPatterns(); toast(`Saved pattern “${n}”`); });
+    $('#resetPattern').addEventListener('click', () => store.set({ accents: R.defaultAccents(S().sig) }));
+    function renderPatterns() {
+      const list = $('#patternList'); list.innerHTML = '';
+      const bpb = R.beatsPerBar(S().sig);
+      for (const p of store.accentPatterns) {
+        const fits = p.beats === bpb;
+        list.append(el('div', { class: 'item' }, el('div', {}, el('div', { text: p.name, translate: 'no' }), el('div', { class: 'meta', text: `${p.beats} beats · ${p.accents.map((a) => '·-=≡'[a]).join(' ')}` })),
+          el('div', { class: 'acts' },
+            el('button', { class: 'btn small ghost', text: fits ? 'Use' : `needs ${p.beats} beats`, disabled: !fits, help: fits ? 'Use pattern::Apply it to the current meter.' : `Needs ${p.beats} beats::Switch to a meter with ${p.beats} beats per bar to use this pattern.`, onclick: () => store.set({ accents: p.accents.slice() }) }),
+            el('button', { class: 'btn small ghost danger', text: 'Delete', onclick: () => { store.deleteAccentPattern(p.id); renderPatterns(); } }))));
+      }
+    }
+
+    /* ================= sound panel ================= */
+    const ROLES = [
+      { key: 'soundBeat', label: 'Beat', role: 'beat', help: 'Beat voice::Plays normal and medium-accented beats, and the count-in.',
+        status: () => 'Every beat', idle: () => false },
+      { key: 'soundAccent', label: 'Accent', role: 'accent', help: 'Accent voice::Plays the strong beats. If it is the same voice as Beat, accents are pitched lower so they still stand out.',
+        status: (s) => (s.accents.includes(3) ? 'Strong beats' : 'No strong beat in the accent pattern'), idle: (s) => !s.accents.includes(3) },
+      { key: 'soundSub', label: 'Subdivision', role: 'sub', help: 'Subdivision voice::Plays the pulses between the beats.',
+        status: (s) => (s.subdivision > 1 ? T.subLabel(s.subdivision).filter(Boolean).join(' · ') : 'Off · choose a subdivision in Rhythm'), idle: (s) => s.subdivision === 1 },
+      { key: 'soundPoly', label: 'Polyrhythm', role: 'poly', help: 'Polyrhythm voice::Plays the second rhythm against your beats.',
+        status: (s) => (s.poly.enabled ? `${R.beatsPerBar(s.sig)}:${s.poly.against}` : 'Off · switch on Polyrhythm in Practice'), idle: (s) => !s.poly.enabled },
+    ];
+    const roleRows = $('#roleRows');
+    for (const r of ROLES) {
+      const sel = el('select', { 'aria-label': r.label + ' voice' });
+      for (const v of MN.sounds.VOICES) sel.append(el('option', { value: v.id, text: v.name }));
+      const row = el('div', { class: 'role-row', dataset: { key: r.key } },
+        el('div', { class: 'rinfo', help: r.help }, el('div', { class: 'rn', text: r.label }), el('div', { class: 'rs', translate: 'no' })),
+        sel,
+        el('button', { class: 'preview-btn', 'aria-label': 'Listen to the ' + r.label.toLowerCase() + ' voice', help: `Listen::Play the ${r.label.toLowerCase()} voice once.`, onclick: () => engine.preview(S()[r.key], r.role) }, playIcon()));
+      sel.addEventListener('change', () => {
+        store.set({ [r.key]: sel.value });
+        engine.preview(sel.value, r.role);
+        row.classList.add('flash'); setTimeout(() => row.classList.remove('flash'), 500);
+      });
+      roleRows.append(row);
+    }
+    function renderRoles(s) {
+      for (const r of ROLES) {
+        const row = roleRows.querySelector(`[data-key="${r.key}"]`);
+        const sel = row.querySelector('select');
+        if (sel.value !== s[r.key]) sel.value = s[r.key];
+        row.querySelector('.rs').textContent = I.tr(r.status(s));
+        row.classList.toggle('idle', r.idle(s));
+      }
+    }
+    const voices = $('#voices');
+    for (const v of MN.sounds.VOICES) {
+      const card = el('button', { class: 'voice', dataset: { id: v.id }, help: `${v.name}::${v.desc}. Tap to hear it; choose it for a role in Voices above.`, onclick: () => {
+        engine.preview(v.id); card.classList.add('ping'); setTimeout(() => card.classList.remove('ping'), 300);
+      } }, el('div', {}, el('div', { class: 'name', text: v.name }), el('div', { class: 'desc', text: v.desc })), el('span', { class: 'play-ico' }, playIcon()));
+      voices.append(card);
+    }
+    const sliderRow = (label, key, min, max, fmtV, parentSel, help) => {
+      const inp = el('input', { type: 'range', min, max, step: 0.01, 'aria-label': label, help });
+      const val = el('b', { translate: 'no' });          // values are formatted below, in the language in use
+      inp.addEventListener('input', () => store.set({ [key]: +inp.value }));
+      $(parentSel).append(el('div', { class: 'slider-row' }, el('span', { text: label }), inp, val));
+      return (s) => { inp.value = s[key]; val.textContent = fmtV(s[key]); inp.style.setProperty('--fill', ((s[key] - min) / (max - min)) * 100 + '%'); };
+    };
+    const pct = (v) => Math.round(v * 100) + '%';
+    const panF = (v) => (Math.abs(v) < 0.03 ? I.tr('pan:C') : I.tr(v < 0 ? 'pan:L' : 'pan:R') + Math.round(Math.abs(v) * 100));
+    const levelRenders = [
+      sliderRow('Master', 'masterVolume', 0, 2, pct, '#levels', 'Master::Overall loudness, including the tuning tones, up to 200%.'),
+      sliderRow('Accent', 'accentVolume', 0.3, 1.3, pct, '#levels', 'Accent::How much louder strong and medium beats are than normal beats.'),
+      sliderRow('Subdivision', 'subVolume', 0, 1, pct, '#levels', 'Subdivision::Loudness of the pulses between beats.'),
+      sliderRow('Polyrhythm', 'polyVolume', 0, 1, pct, '#levels', 'Polyrhythm::Loudness of the second rhythm.'),
+      sliderRow('Beat pan', 'panBeat', -1, 1, panF, '#space', 'Beat pan::Left–right position of beats, accents and the count-in.'),
+      sliderRow('Subdivision pan', 'panSub', -1, 1, panF, '#space', 'Subdivision pan::Left–right position of the subdivision pulses. Panning layers apart makes them easy to tell apart on headphones.'),
+      sliderRow('Polyrhythm pan', 'panPoly', -1, 1, panF, '#space', 'Polyrhythm pan::Left–right position of the polyrhythm voice.'),
+      sliderRow('Room', 'room', 0, 0.5, (v) => (v === 0 ? I.tr('off') : pct(v * 2)), '#space', 'Room::A subtle sense of space around the click. Off by default; keep it low at fast tempos.'),
+    ];
+
+    /* ================= practice panel ================= */
+    function toggleTool(k, force) {
+      const s = S();
+      const on = force !== undefined ? force : !s[k].enabled;
+      const patch = { [k]: Object.assign({}, s[k], { enabled: on }) };
+      if (on && k === 'trainer') {
+        patch.trainer.start = s.bpm;
+        if (s.progressive.enabled) { patch.progressive = Object.assign({}, s.progressive, { enabled: false }); toast('Progressive practice switched off: one tempo program at a time'); }
+        if (engine.running) engine.tempoTouched();
+      }
+      if (on && k === 'progressive') {
+        if (s.trainer.enabled) { patch.trainer = Object.assign({}, s.trainer, { enabled: false }); toast('Tempo trainer switched off: one tempo program at a time'); }
+        if (!s.progressive.stages.length) patch.progressive.stages = [{ bpm: s.bpm, seconds: 120 }];
+        if (engine.running || engine.practiceElapsed() > 0) engine.restartProgram();
+        patch.bpm = patch.progressive.stages[0].bpm;
+      }
+      store.set(patch);
+      if (on && k === 'progressive' && engine.running) engine.tempoTouched();
+    }
+    const toolSws = Object.fromEntries($$('[data-toggle]').map((b) => [b.dataset.toggle, new Toggle(b, (on) => toggleTool(b.dataset.toggle, on))]));
+    const steppers = [];
+    $$('.stepper[data-stepper]').forEach((sp) => {
+      const path = sp.dataset.stepper, min = +sp.dataset.min, max = +sp.dataset.max;
+      const inp = el('input', { type: 'number', min, max, inputmode: 'numeric', 'aria-label': (I.source(sp, 'data-help') || path).split('::')[0] });
+      const commit = (v) => {
+        const n = Math.round(Number(v));
+        if (!Number.isFinite(n)) { inp.value = getPath(S(), path); return; }
+        const val = R.clamp(n, min, max);
+        const extra = path === 'trainer.start' && S().trainer.enabled && !engine.running ? { bpm: val } : null;
+        setPath(path, val, extra);
+      };
+      inp.addEventListener('change', () => commit(inp.value));
+      inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { commit(inp.value); inp.blur(); } });
+      sp.append(el('button', { text: '−', 'aria-label': 'decrease', onclick: () => commit(getPath(S(), path) - 1) }), inp, el('button', { text: '+', 'aria-label': 'increase', onclick: () => commit(getPath(S(), path) + 1) }));
+      steppers.push((s) => { if (document.activeElement !== inp) inp.value = getPath(s, path); });
+    });
+    $('#timerNotify').addEventListener('change', (e) => setPath('timer.notify', e.target.checked));
+    const stagesEl = $('#stages');
+    function renderStages() {
+      const s = S(); stagesEl.innerHTML = '';
+      const live = s.progressive.enabled && (engine.running || engine.practiceElapsed() > 0) ? stageIndexNow(s) : -1;
+      s.progressive.stages.forEach((st, i) => {
+        const bpm = el('input', { class: 'input narrow', type: 'number', min: 20, max: 300, value: st.bpm, 'aria-label': `Stage ${i + 1} tempo`, help: `Stage ${i + 1} tempo::BPM for this stage.` });
+        const mins = el('input', { class: 'input narrow', type: 'number', min: 0.25, max: 120, step: 0.25, value: +(st.seconds / 60).toFixed(2), 'aria-label': `Stage ${i + 1} minutes`, help: `Stage ${i + 1} length::Minutes, in quarter-minute steps; 15 seconds at least.` });
+        const upd = () => {
+          const cur = S();
+          const list = cur.progressive.stages.map((x) => Object.assign({}, x));
+          if (!list[i]) return;
+          list[i] = { bpm: R.clamp(Math.round(+bpm.value || list[i].bpm), 20, 300), seconds: Math.max(15, Math.round((+mins.value || list[i].seconds / 60) * 60)) };
+          const extra = cur.progressive.enabled && i === stageIndexNow(cur) ? { bpm: list[i].bpm } : {};
+          store.set(Object.assign({ progressive: Object.assign({}, cur.progressive, { stages: list }) }, extra));
+        };
+        bpm.addEventListener('change', upd); mins.addEventListener('change', upd);
+        stagesEl.append(el('div', { class: 'stage' + (i === live ? ' live' : '') }, bpm, el('span', { text: 'BPM for' }), mins, el('span', { text: 'min' }),
+          el('button', { class: 'btn small ghost', text: '×', 'aria-label': `Remove stage ${i + 1}`, onclick: () => { const cur = S(); setPath('progressive.stages', cur.progressive.stages.filter((_, j) => j !== i)); } })));
+      });
+      const total = s.progressive.stages.reduce((a, x) => a + x.seconds, 0);
+      $('#progTotal').textContent = s.progressive.stages.length ? `total ${fmt(total)}` : 'add a stage to begin';
+    }
+    $('#addStage').addEventListener('click', () => { const st = S().progressive.stages; const last = st[st.length - 1] || { bpm: S().bpm - 5, seconds: 120 }; setPath('progressive.stages', [...st, { bpm: Math.min(300, last.bpm + 5), seconds: last.seconds }]); });
+    const ratioPicks = $('#ratioPicks');
+    for (const [a, b] of [[2, 3], [3, 2], [3, 4], [4, 3], [4, 5], [5, 4]]) ratioPicks.append(el('button', { class: 'sig', dataset: { a, b }, text: `${a}:${b}`,
+      help: `${a} against ${b}::${a} beats against ${b} evenly spaced pulses per bar. Sets the meter to ${a}/4 and switches Polyrhythm on.`,
+      onclick: () => store.set({ sig: { num: a, den: 4, compound: false }, accents: R.defaultAccents({ num: a, den: 4 }), poly: Object.assign({}, S().poly, { enabled: true, against: b }) }) }));
+
+    /* ================= sessions ================= */
+    $('#sessionName').addEventListener('input', (e) => store.set({ sessionName: e.target.value }));
+    $('#sessionName').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#savePreset').click(); });
+    $('#savePreset').addEventListener('click', () => { const name = S().sessionName.trim() || I.tr(`Preset ${store.presets.length + 1}`); store.savePreset(name); renderPresets(); toast(`Saved “${name}”`); });
+    function renderPresets() {
+      const list = $('#presetList'); list.innerHTML = '';
+      if (!store.presets.length) { list.append(el('div', { class: 'empty', text: 'No presets yet. Set things up and save.' })); return; }
+      for (const p of store.presets) {
+        const d = p.data;
+        const extras = [d.subdivision > 1 ? T.subName(d.subdivision) : null, d.trainer && d.trainer.enabled ? I.tr('trainer') : null, d.silent && d.silent.enabled ? I.tr('silent bars') : null, d.poly && d.poly.enabled ? I.tr('polyrhythm') : null, d.progressive && d.progressive.enabled ? I.tr('progressive') : null].filter(Boolean).join(', ');
+        list.append(el('div', { class: 'item' }, el('div', {}, el('div', { text: p.name, translate: 'no' }), el('div', { class: 'meta', translate: 'no', text: `${d.bpm} BPM · ${d.sig.num}/${d.sig.den}${extras ? ' · ' + extras : ''}` })),
+          el('div', { class: 'acts' },
+            el('button', { class: 'btn small ghost', text: 'Load', help: 'Load::Apply this preset now.', onclick: () => { if (engine.running) stopAll(); store.loadPreset(p.id); toast(`Loaded “${p.name}”`); } }),
+            el('button', { class: 'btn small ghost', text: 'Update', help: 'Update::Overwrite this preset with the current settings.', onclick: () => { store.updatePreset(p.id); renderPresets(); toast('Preset updated'); } }),
+            el('button', { class: 'btn small ghost', text: 'Copy', help: 'Copy::Duplicate it to make a variation.', onclick: () => { store.duplicatePreset(p.id); renderPresets(); } }),
+            el('button', { class: 'btn small ghost', text: 'Rename', onclick: () => { const n = prompt(I.tr('Preset name'), p.name); if (n && n.trim()) { store.renamePreset(p.id, n.trim()); renderPresets(); } } }),
+            el('button', { class: 'btn small ghost danger', text: 'Delete', onclick: () => { if (confirm(I.t('Delete “{=name}”?', { name: p.name }))) { store.deletePreset(p.id); renderPresets(); } } }))));
+      }
+    }
+    function renderHistory() {
+      const list = $('#historyList'), stats = $('#stats'); list.innerHTML = ''; stats.innerHTML = '';
+      const st = store.stats();
+      if (!st) { list.append(el('div', { class: 'empty', text: 'Nothing logged yet. Practice for a while and press Stop to record a run.' })); return; }
+      const stat = (v, l, h) => stats.append(el('div', { class: 'stat', help: h }, el('b', { text: v }), el('span', { text: l })));
+      stat(fmt(st.total), 'total practiced', 'Total::Sum of all logged runs.');
+      stat(st.sessions, 'sessions', 'Sessions::Number of logged runs.');
+      stat(fmt(st.avg), 'average session', 'Average::Total time divided by the number of runs.');
+      stat(`${st.weekDays} / 7`, 'days this week', 'Days this week::Days with at least one run in the last seven days.');
+      stat(fmt(st.longest), 'longest session', 'Longest::Your longest single run.');
+      stat(st.avgBpm, 'average end tempo', 'Average end tempo::Mean of the tempos your runs finished at.');
+      stat(st.streak, 'day streak', 'Streak::Consecutive days with practice, counting back from today.');
+      stat(fmt(st.today), 'today', 'Today::Time logged today.');
+      for (const h of store.history.slice(0, 40)) {
+        const dt = new Date(h.date);
+        const when = dt.toLocaleDateString(I.lang, { month: 'short', day: 'numeric' }) + ' ' + dt.toLocaleTimeString(I.lang, { hour: '2-digit', minute: '2-digit' });
+        const tempo = h.startBpm === h.endBpm ? `${h.endBpm} BPM` : `${h.startBpm} → ${h.endBpm} BPM`;
+        list.append(el('div', { class: 'item' }, el('div', { translate: 'no' }, el('div', { text: `${h.name ? h.name + ' · ' : ''}${fmt(h.duration)} · ${tempo} · ${h.sig}` }), el('div', { class: 'meta', text: `${when} · ${configText(h.config)}` }))));
+      }
+    }
+    $('#clearHistory').addEventListener('click', () => { if (confirm(I.tr('Clear the whole practice log?'))) { store.clearHistory(); todayCache = null; renderHistory(); updateClocks(); } });
+
+    /* ================= tools ================= */
+    let refOn = false, genOn = false, genFreq = 440;
+    const refFreq = $('#refFreq'), refFreqV = $('#refFreqV'), genSlider = $('#genSlider'), genV = $('#genV'), genInput = $('#genInput'), genNote = $('#genNote');
+    const toneSws = { ref: new Toggle('#refSw', (on) => playTone('ref', on, S().refFreq, 0.14)), gen: new Toggle('#genSw', (on) => playTone('gen', on, genFreq, 0.12)) };
+    function setTone(name, on) { if (name === 'ref') refOn = on; else genOn = on; toneSws[name].show(on); }
+    async function playTone(name, on, hz, level) {
+      setTone(name, on);
+      const ok = await engine.tone(name, on, hz, level);
+      if (on && !ok) { setTone(name, false); toast('Audio could not start'); }
+    }
+    refFreq.addEventListener('input', () => store.set({ refFreq: +refFreq.value }));
+    $$('[data-ref]').forEach((b) => b.addEventListener('click', () => store.set({ refFreq: +b.dataset.ref })));
+    const genToSlider = (f) => Math.round((1000 * Math.log(f / 20)) / Math.log(250));
+    const sliderToGen = (v) => 20 * Math.pow(250, v / 1000);
+    const renderGen = () => {
+      genV.textContent = Math.round(genFreq * 10) / 10 + ' Hz';
+      genNote.textContent = noteName(genFreq, S().refFreq);
+      if (document.activeElement !== genInput) genInput.value = Math.round(genFreq * 10) / 10;
+      genSlider.value = genToSlider(genFreq); genSlider.style.setProperty('--fill', genSlider.value / 10 + '%');
+      engine.setToneFrequency('gen', genFreq);
+    };
+    genSlider.addEventListener('input', () => { genFreq = sliderToGen(+genSlider.value); renderGen(); });
+    genInput.addEventListener('change', () => { const v = +genInput.value; if (Number.isFinite(v) && v > 0) genFreq = R.clamp(v, 20, 5000); renderGen(); });
+    renderGen();
+    const table = $('#markingTable');
+    for (const m of R.MARKINGS) table.append(el('tr', { dataset: { name: m.name } }, el('td', { text: m.name }), el('td', { text: m.max >= 300 ? `${m.min}+` : `${m.min}–${m.max}` })));
+    const SHORTCUTS = [['Space', 'Play / pause'], ['↑ / ↓', 'Tempo ±1 (Shift ±5, Alt ±10)'], ['T', 'Tap tempo'], ['R', 'Stop and reset'], ['M', 'Mute / unmute'], ['H', 'Help hints on / off'], ['Esc', 'Close dialogs, leave a field']];
+    $('#shortcuts2').append(el('h4', { class: 'sc-head', text: 'Metronome' }));
+    for (const id of ['#shortcuts', '#shortcuts2']) for (const [k, d] of SHORTCUTS) if (!(id === '#shortcuts2' && k === 'H')) $(id).append(el('kbd', { text: k }), el('span', { text: d }));
+    $('#resetAll').addEventListener('click', () => { if (confirm(I.tr('Reset every setting to its default? Presets, saved patterns and the log are kept.'))) { stopAll(); store.reset(); toast('Settings reset'); } });
+
+    /* ================= keyboard ================= */
+    document.addEventListener('keydown', (e) => {
+      const t = e.target;
+      if (MN.dialogs.isOpen()) return;
+      if (e.key === 'Escape') { if (isTyping(t)) t.blur(); return; }
+      if (isTyping(t) || e.metaKey || e.ctrlKey) return;
+      if (document.body.dataset.view && document.body.dataset.view !== 'metronome' && e.key !== 'h' && e.key !== 'H') return;
+      const s = S();
+      switch (e.key) {
+        case ' ': e.preventDefault(); if (!e.repeat) (engine.running ? pause() : start()); break;
+        case 'ArrowUp': e.preventDefault(); setBpm(s.bpm + (e.shiftKey ? 5 : e.altKey ? 10 : 1)); break;
+        case 'ArrowDown': e.preventDefault(); setBpm(s.bpm - (e.shiftKey ? 5 : e.altKey ? 10 : 1)); break;
+        case 't': case 'T': if (!e.repeat) doTap(); break;
+        case 'r': case 'R': if (!e.repeat) stopAll(); break;
+        case 'm': case 'M': if (!e.repeat) store.set({ muted: !s.muted }); break;
+        case 'h': case 'H': if (!e.repeat) $('#helpToggle').click(); break;
+        default: return;
+      }
+    });
+    /* Space on a focused button must not also "click" it */
+    document.addEventListener('keyup', (e) => { if (e.key === ' ' && !MN.dialogs.isOpen() && !isTyping(e.target) && e.target.tagName === 'BUTTON') e.preventDefault(); });
+
+    /* ================= render ================= */
+    function render(s, patch) {
+      const keys = patch ? Object.keys(patch) : null;
+      const has = (...k) => !keys || k.some((x) => keys.includes(x));
+      if (has('theme', 'palette')) { MN.themes.apply(s.theme, s.palette); renderPrefs(s); }
+      if (has('textScale', 'stand', 'standScale', 'cvd', 'leftHanded', 'palette', 'floating')) { MN.themes.applyA11y(s); renderAccess(s); }
+      if (has('lang', 'notation')) { if (keys) renderPrefs(s); I.set(s.lang, s.notation); }   // re-renders through onLanguage below
+      if (has('sig')) applyTerms(s);
+      if (has('mode')) document.body.classList.toggle('simple', s.mode === 'simple');
+      if (has('panel')) $$('.panel').forEach((p) => p.classList.toggle('on', p.dataset.panel === s.panel));
+      if (has('bpm', 'maxBpm', 'sig')) {
+        bpmNum.textContent = s.bpm; marking.textContent = R.marking(s.bpm);
+        slider.max = s.maxBpm; slider.value = s.bpm; slider.style.setProperty('--fill', ((s.bpm - 20) / (s.maxBpm - 20)) * 100 + '%');
+        if (document.activeElement !== bpmInput) bpmInput.value = s.bpm;
+        beatUnit.textContent = R.beatUnitLabel(s.sig);
+        $$('#markingTable tr').forEach((tr) => tr.classList.toggle('now', tr.dataset.name === R.marking(s.bpm)));
+      }
+      if (has('sig', 'accents')) {
+        $$('#sigPicks .sig').forEach((b) => b.classList.toggle('on', +b.dataset.num === s.sig.num && +b.dataset.den === s.sig.den));
+        if (document.activeElement !== sigNum) sigNum.value = s.sig.num;
+        $('#sigDen').value = s.sig.den;
+        $('#compoundSeg').classList.toggle('hidden', !R.isCompound(s.sig));
+        compoundSeg.show(!!s.sig.compound);
+        renderAccents(s); renderPatterns();
+      }
+      if (has('soundBeat', 'soundAccent', 'soundSub', 'soundPoly', 'subdivision', 'poly', 'accents', 'sig')) { quickSound.value = s.soundBeat; renderRoles(s); }
+      if (has('masterVolume', 'accentVolume', 'subVolume', 'polyVolume', 'panBeat', 'panSub', 'panPoly', 'room')) {
+        $('#masterVol').value = s.masterVolume; $('#masterVol').style.setProperty('--fill', (s.masterVolume / 2) * 100 + '%');
+        $('#masterVol').setAttribute('aria-valuetext', pct(s.masterVolume));
+        $('#subVol').value = s.subVolume; $('#subVol').style.setProperty('--fill', s.subVolume * 100 + '%'); $('#subVolV').textContent = pct(s.subVolume);
+        levelRenders.forEach((f) => f(s));
+      }
+      if (has('muted')) { $('#muteBtn').classList.toggle('muted', s.muted); $('#muteBtn').setAttribute('aria-pressed', String(s.muted)); }
+      if (has('visual', 'pendulum', 'beatView')) {
+        $('#pendulumRow').hidden = s.beatView === 'row';   // the pendulum belongs to the circle
+        ringWrap.classList.toggle('visual-off', s.visual === 'off');
+        ringWrap.classList.toggle('hidden-sub', s.visual === 'minimal');
+        if (s.visual === 'off') resetVisual();
+      }
+      if (has('subdivision', 'subPattern', 'feel')) {
+        subSeg.show(s.subdivision);
+        renderSubPattern(s);
+      }
+      if (has('silent', 'trainer', 'progressive', 'poly', 'timer', 'sig')) {
+        for (const k of ['silent', 'trainer', 'progressive', 'poly', 'timer']) {
+          toolSws[k].show(s[k].enabled).node.closest('.feature').classList.toggle('enabled', s[k].enabled);
+        }
+        steppers.forEach((f) => f(s));
+        $('#timerNotify').checked = s.timer.notify;
+        $('#trainerDir').textContent = s.trainer.target === s.trainer.start ? '(start equals target)' : s.trainer.target > s.trainer.start ? '(speeding up)' : '(slowing down)';
+        $$('#ratioPicks .sig').forEach((b) => b.classList.toggle('on', s.poly.enabled && +b.dataset.a === R.beatsPerBar(s.sig) && +b.dataset.b === s.poly.against));
+        renderStages();
+      }
+      if (has('bpm', 'muted', 'silent', 'trainer', 'progressive', 'poly', 'timer', 'sig')) renderStatus();
+      if (has('refFreq')) { refFreq.value = s.refFreq; refFreqV.textContent = s.refFreq + ' Hz'; refFreq.style.setProperty('--fill', ((s.refFreq - 430) / 20) * 100 + '%'); engine.setToneFrequency('ref', s.refFreq); renderGen(); }
+      if (has('sessionName') && document.activeElement !== $('#sessionName')) $('#sessionName').value = s.sessionName;
+      buildRing(s);
+    }
+    store.subscribe((s, patch) => { render(s, patch); engine.applySettings(s); });
+    /* After a language or notation change: everything that names note values or is built
+       from several translated pieces is drawn again (plain text is re-translated by i18n). */
+    I.onChange(() => { const s = S(); applyTerms(s); renderPrefs(s); renderRoles(s); renderSubPattern(s); renderPresets(); renderHistory(); renderPatterns(); renderStatus(); levelRenders.forEach((f) => f(s)); });
+    /* the floating metronome (js/metronome/mini.js) drives the same controls as the page */
+    if (MN.mini) MN.mini.init({
+      store, engine, toast, pump, setBpm, start, pause, stop: stopAll,
+      onVisual: (fn) => { visualListeners.add(fn); return () => visualListeners.delete(fn); },
+      onReset: (fn) => { resetHooks.push(fn); },
+    });
+    render(S(), null);
+    renderPresets(); renderHistory(); renderPatterns(); updateClocks(); syncTransport();
+  }
+
+  MN.ui = { init };
+})(window);

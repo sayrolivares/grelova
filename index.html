@@ -1,0 +1,761 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tune Up</title>
+<meta name="description" content="A precise chromatic tuner and a practice metronome for musicians. Guitar, bass, violin, viola, cello, double bass, ukulele and mandolin. Runs in your browser; sound never leaves your device.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; media-src 'self'; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'" data-standalone-only>
+<meta name="theme-color" content="#161616" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f0f0f0" media="(prefers-color-scheme: light)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Tune Up">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.webmanifest" data-standalone-only>
+<link rel="icon" href="icons/favicon.svg" type="image/svg+xml" data-standalone-only>
+<link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32" data-standalone-only>
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png" data-standalone-only>
+<link rel="stylesheet" href="css/styles.css">
+<script src="js/core/settings.js"></script>
+<script src="js/core/themes.js"></script>
+<script src="js/core/notation.js"></script>
+<script src="js/core/i18n.js"></script>
+<script src="js/locales/en.js"></script>
+</head>
+<body class="simple">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="logo-mark" viewBox="250 122 754 1001">
+  <circle cx="623" cy="460" r="333" fill="#BC834B"/>
+  <path fill="#1F3337" d="M 510,305 Q 535,255 590,255 L 665,255 Q 720,255 745,305
+  L 970,955 Q 998,1050 948,1090 Q 915,1118 868,1118 L 386,1118
+  Q 338,1118 304,1090 Q 255,1050 283,955 Z"/>
+  <path fill="#FBEDDF" stroke="#FCF3EA" stroke-width="8" d="M 553,335 Q 570,305 605,305 L 650,305
+  Q 682,305 695,335 L 910,965 Q 925,1015 895,1040 Q 870,1058 840,1058 L 412,1058
+  Q 376,1058 352,1035 Q 330,1010 342,968 Z"/>
+  <g stroke="#3E342E" stroke-width="12" stroke-linecap="round" fill="none">
+  <line x1="627" y1="355" x2="627" y2="815"/>
+  <line x1="573" y1="447" x2="680" y2="447"/>
+  <line x1="573" y1="545" x2="680" y2="545"/>
+  <line x1="573" y1="640" x2="681" y2="640"/>
+  </g>
+  <line x1="705" y1="765" x2="872" y2="428" stroke="#FCF3EA" stroke-width="64" stroke-linecap="round"/>
+  <line x1="705" y1="765" x2="872" y2="428" stroke="#2A6363" stroke-width="30" stroke-linecap="round"/>
+  <circle cx="703" cy="772" r="49" fill="#2A6363"/>
+  <path fill="#1A4447" stroke="#FCF3EA" stroke-width="6" d="M 398,925 Q 422,843 482,843 L 770,843
+  Q 834,843 860,925 L 885,980 Q 898,1036 845,1040 L 410,1040 Q 356,1036 368,980 Z"/>
+  <polygon points="603,857 651,857 627,896" fill="#EED48A" stroke="#EED48A" stroke-width="4" stroke-linejoin="round"/>
+  <g stroke-linecap="round" stroke-width="15">
+  <line x1="471" y1="965" x2="471" y2="988" stroke="#93ABA8"/>
+  <line x1="510" y1="952" x2="510" y2="988" stroke="#93ABA8"/>
+  <line x1="549" y1="938" x2="549" y2="988" stroke="#EED48A"/>
+  <line x1="589" y1="928" x2="589" y2="988" stroke="#EED48A"/>
+  <line x1="665" y1="928" x2="665" y2="988" stroke="#EED48A"/>
+  <line x1="704" y1="938" x2="704" y2="988" stroke="#EED48A"/>
+  <line x1="743" y1="952" x2="743" y2="988" stroke="#93ABA8"/>
+  <line x1="781" y1="965" x2="781" y2="988" stroke="#93ABA8"/>
+  <line x1="627" y1="916" x2="627" y2="1020" stroke="#FBEDDF" stroke-width="14"/>
+  </g>
+  <path d="M 412,928 L 412,990 Q 440,975 438,958 Q 434,942 412,957"
+  fill="none" stroke="#FBEDDF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <g stroke="#FBEDDF" stroke-linecap="round" fill="none">
+  <line x1="829" y1="930" x2="827" y2="992" stroke-width="5"/>
+  <line x1="845" y1="928" x2="843" y2="990" stroke-width="5"/>
+  <line x1="815" y1="953" x2="855" y2="946" stroke-width="6"/>
+  <line x1="815" y1="974" x2="855" y2="967" stroke-width="6"/>
+  </g>
+  </symbol>
+</svg>
+<div class="app">
+  <header class="top">
+    <div class="top-start">
+      <a href="#home" class="brand-btn" data-view-btn="home" aria-label="Choose a tool" data-help="Tune Up::Back to the start, to choose a tool."><svg class="logo" aria-hidden="true" focusable="false"><use href="#logo-mark" width="100%" height="100%"/></svg><span class="brand-name" translate="no">Tune Up</span></a>
+    </div>
+      <nav class="views" id="viewNav" aria-label="Tools">
+        <a href="#tuner" class="view-btn" data-view-btn="tuner" data-help="Tuner::Tune any instrument with your microphone.">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3v7a3 3 0 0 0 6 0V3"/><path d="M12 13v8"/><path d="M5.5 7.5a7 7 0 0 0 0 5M18.5 7.5a7 7 0 0 1 0 5"/></svg>
+          <span>Tuner</span></a>
+        <a href="#metronome" class="view-btn" data-view-btn="metronome" data-help="Metronome::Keep time with clicks, subdivisions and practice tools.">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3h4l4.5 17h-13z"/><path d="M12 15l5-8"/><path d="M7 17h10"/></svg>
+          <span>Metronome</span></a>
+      </nav>
+    <div class="top-actions">
+      <div class="seg" id="modeSeg" data-help="Simple or Advanced::Simple keeps each tool to the essentials. Advanced adds the professional controls: reference pitch, tolerance, frequency targets, the tone generator and signal view in the tuner; subdivisions, accents, sound design and practice tools in the metronome. Your settings are kept either way.">
+        <button data-mode="simple" class="on">Simple</button>
+        <button data-mode="advanced">Advanced</button>
+      </div>
+      <button class="icon-btn" id="helpToggle" aria-label="Help hints" aria-pressed="true" data-help="Help hints::Explanations like this one appear when you hover over, focus or tap a control. Click to turn them off or on. Key: H">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.6"/><path d="M12 17h.01"/></svg>
+      </button>
+      <button class="icon-btn" id="feedbackBtn" data-open="feedback" aria-label="Feedback and contact" data-help="Feedback::Report a bug, suggest a feature or get in touch with the developer.">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12.5a7.5 7.5 0 0 1-11.1 6.6L4 20l1-4.3A7.5 7.5 0 1 1 20 12.5z"/><path d="M8.8 12.5h.01M12.3 12.5h.01M15.8 12.5h.01"/></svg>
+      </button>
+      <button class="icon-btn" id="prefsBtn" data-open="prefs" aria-label="Settings" data-help="Settings::Language, music notation, theme and colors, accessibility, the left-handed tuner and the floating metronome.">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
+      <button class="icon-btn" id="helpBtn" data-open="shortcuts" aria-label="Keyboard shortcuts" data-help="Keyboard shortcuts::Every key the tuner and the metronome respond to.">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <section class="view home" data-view="home" id="view-home" aria-labelledby="home-title" hidden>
+    <h1 id="home-title">Which tool do you need?</h1>
+    <div class="home-picks">
+      <a href="#tuner" class="home-pick" data-view-btn="tuner" data-start>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3v7a3 3 0 0 0 6 0V3"/><path d="M12 13v8"/><path d="M5.5 7.5a7 7 0 0 0 0 5M18.5 7.5a7 7 0 0 1 0 5"/></svg>
+        <b>Tuner</b><span>Tune any instrument with your microphone.</span></a>
+      <a href="#metronome" class="home-pick" data-view-btn="metronome" data-start>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3h4l4.5 17h-13z"/><path d="M12 15l5-8"/><path d="M7 17h10"/></svg>
+        <b>Metronome</b><span>Keep time with clicks, subdivisions and practice tools.</span></a>
+    </div>
+    <p class="home-note">Your choice opens straight away next time. Press the logo to come back here.</p>
+  </section>
+
+  <section class="view workspace tuner" data-view="tuner" id="view-tuner" aria-label="Tuner" hidden>
+      <div class="tuner-face">
+        <div class="tuner-bar">
+          <button class="tuning-btn" id="tuningBtn" data-open="tunings" aria-haspopup="dialog" data-help="Instrument and tuning::Choose what you are tuning: guitar, bass, violin, viola, cello, double bass, ukulele, mandolin and more, in standard and alternate tunings, or your own.">
+            <span class="tn" id="tuningName">Standard</span>
+            <span class="ti" id="tuningInst">Guitar</span>
+            <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg>
+          </button>
+          <div class="seg" id="stringModeSeg" role="group" aria-label="String selection" data-help="Auto or Manual::Auto follows whichever string you play, and switches to plain note names when it isn’t sure. Manual tunes the string you pick, whatever you play. Tapping a string switches to Manual.">
+            <button data-v="auto">Auto</button><button data-v="manual">Manual</button>
+          </div>
+        </div>
+
+        <div class="gauge-wrap" id="gaugeWrap" data-state="idle">
+          <svg class="gauge" id="gauge" viewBox="0 36 400 214" aria-hidden="true" focusable="false"></svg>
+          <div class="readout">
+            <div class="big-note" id="noteName" data-i18n="text-off" data-help="Note::The nearest note to what you play, with its octave. Middle C is C4; the A string of a violin is A4."><span class="nl">–</span><span class="na"></span><span class="no"></span></div>
+            <div class="note-gloss" id="noteGloss" translate="no" aria-hidden="true"></div>
+            <div class="hz-line" data-help="Frequency and cents::The frequency you are playing, and how far it is from the target in cents. 100 cents make a semitone."><span class="hz" id="hzNow">–</span><span class="unit">Hz</span><span class="cents" id="centsNow"></span></div>
+            <div class="target-line" id="targetLine" data-help="Target::The frequency you are tuning to, and the difference from what you play. It follows the reference pitch (A4) set in Advanced."></div>
+          </div>
+        </div>
+        <p class="tune-status" id="tuneStatus" data-dir=""><span class="ts-ico" aria-hidden="true"></span><span class="ts-text" id="tuneStatusText">Ready when you are</span></p>
+        <p class="sr-only" id="tuneAnnounce" aria-live="polite" translate="no"></p>
+
+        <div class="strings" id="strings" role="group" aria-label="Strings"></div>
+
+        <div class="listen">
+          <button class="mic" id="micBtn" aria-pressed="false" aria-label="Start listening" data-help="Start or stop listening::The tuner listens only while this is on. Sound is analysed on this device and never recorded or sent. Key: Space">
+            <svg class="ico-mic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>
+            <svg class="ico-stop" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.5"/></svg>
+          </button>
+          <div class="meter-row">
+            <div class="level" id="level" data-help="Input level::How loud the microphone hears your instrument. The mark is the threshold: below it, the tuner waits for a stronger note."><i class="lv-fill" id="levelFill"></i><i class="lv-gate" id="levelGate"></i></div>
+            <span class="sigq" id="sigQuality" data-q="none" role="img" aria-label="Signal quality: none" data-help="Signal quality::How sure the tuner is of the reading: one bar is weak, three is clear. It combines how cleanly the note repeats, how far it stands above the room’s noise and whether the last few readings agree. Fewer bars: play closer to the microphone, or pluck again."><i></i><i></i><i></i></span>
+          </div>
+          <p class="listen-note" id="listenNote">Press start and allow the microphone. Sound is analysed on this device and never recorded.</p>
+          <button class="btn small hidden" id="resumeBtn">Continue</button>
+        </div>
+        <div class="tuner-alert" id="tunerAlert" role="alert" hidden>
+          <p class="ta-text" id="tunerAlertText"></p>
+          <p class="ta-hint" id="tunerAlertHint"></p>
+          <button class="btn small" id="tunerRetry">Try again</button>
+        </div>
+        <dl class="measure advanced-only" id="measure" aria-label="Measurements" data-pitch="bare"></dl>
+      </div>
+
+      <aside class="card quick tuner-side" aria-label="Tuner settings">
+        <div class="field">
+          <label for="micSelect">Microphone</label>
+          <p class="mic-status" id="micStatus" data-help="Microphone permission::Whether this site may use the microphone. Your browser asks the first time you press Start; you can change it later in the browser’s site settings.">Asks when you press Start</p>
+          <p class="mic-proc advanced-only" id="micProc" hidden data-i18n="text-off" data-help="Sound processing::Phones and browsers can clean up a voice with echo cancellation, noise suppression and automatic gain. A tuner needs the raw sound, so the app asks for all three off and checks what the browser actually did."></p>
+          <select id="micSelect" class="hidden" aria-label="Microphone" data-help="Input device::Choose which microphone the tuner listens to. A clip-on or USB microphone hears your instrument more clearly than a laptop’s built-in one."></select>
+        </div>
+        <div class="field advanced-only">
+          <label for="a4Input">Reference pitch</label>
+          <div class="row nowrap ref-row">
+            <span class="ref-name">A4 =</span>
+            <span class="stepper" data-help="Reference pitch::The frequency of A4. 440 Hz is the standard; many orchestras use 442 or 443 Hz, baroque ensembles often 415 Hz. Every note and string follows it. Allowed: 400 to 480 Hz.">
+              <button type="button" id="a4Minus" aria-label="Lower reference pitch by 0.1 hertz">−</button>
+              <input id="a4Input" type="number" inputmode="decimal" min="400" max="480" step="0.1" aria-label="A4 in hertz">
+              <button type="button" id="a4Plus" aria-label="Raise reference pitch by 0.1 hertz">+</button>
+            </span>
+            <span class="unit">Hz</span>
+          </div>
+          <div class="row ref-picks" id="a4Picks"></div>
+        </div>
+        <div class="field advanced-only">
+          <span class="field-label">Tolerance</span>
+          <div class="seg" id="tolSeg" role="group" aria-label="Tolerance" data-help="Tolerance::How close counts as in tune, in cents either side of the target. ±3 suits most practice; ±1 for recording and fine work."></div>
+        </div>
+        <div class="row between advanced-only">
+          <span class="field-label">Note names</span>
+          <div class="seg" id="accSeg" role="group" aria-label="Note names" data-help="Note names::Spell in-between notes with sharps (C♯) or flats (D♭). Flat tunings, such as half step down, always use flats.">
+            <button data-v="sharp">C♯</button><button data-v="flat">D♭</button>
+          </div>
+        </div>
+        <div class="row between advanced-only">
+          <span class="field-label">Sensitivity</span>
+          <div class="seg" id="sensSeg" role="group" aria-label="Sensitivity" data-help="Sensitivity::High picks up quiet instruments and distant microphones. Low ignores more background noise in a loud room.">
+            <button data-v="low">Low</button><button data-v="normal">Normal</button><button data-v="high">High</button>
+          </div>
+        </div>
+        <div class="row between advanced-only">
+          <span class="field-label">Temperament</span>
+          <span class="temperament" id="temperament" data-help="Temperament::How the twelve notes are spaced. Equal temperament, where every semitone is the same size, is the standard for fretted and keyboard instruments and the only one available for now.">Equal</span>
+        </div>
+        <div class="row between advanced-only">
+          <span class="field-label">Measurements</span>
+          <button class="switch" id="detailSw" aria-label="Show measurements" data-help="Measurements::Show the full table under the strings: measured and target frequency, the difference in hertz and cents, nearest note, reference pitch and how confident the reading is."></button>
+        </div>
+        <div class="row between">
+          <span class="field-label">Left-handed</span>
+          <button class="switch" id="leftySw" aria-label="Left-handed layout" data-help="Left-handed::For left-handed guitar, bass, ukulele and other instruments: the strings run from highest to lowest, and these settings move to the left side of the screen. Also in Settings."></button>
+        </div>
+      </aside>
+
+    <div class="tools panel-grid">
+      <div class="card">
+        <h3>Tune to a frequency <button class="switch" id="freqSw" aria-label="Tune to a frequency" data-help="Tune to a frequency::Compare what you play with any frequency instead of the nearest note or string, for historical pitches, drones or special arrangements."></button></h3>
+        <p class="sub">Any target from 25 Hz to 4.2 kHz, measured in cents.</p>
+        <div class="stack">
+          <div class="row nowrap">
+            <span class="stepper wide" data-help="Target frequency::Type a value in hertz and press Enter, or use the buttons for 0.1 Hz steps.">
+              <button type="button" id="freqMinus" aria-label="Lower by 0.1 hertz">−</button>
+              <input id="freqInput" type="number" inputmode="decimal" min="25" max="4200" step="0.01" aria-label="Target frequency in hertz">
+              <button type="button" id="freqPlus" aria-label="Raise by 0.1 hertz">+</button>
+            </span>
+            <span class="unit">Hz</span>
+            <span class="note" id="freqNote"></span>
+          </div>
+          <div class="row">
+            <button class="btn small" id="freqFromNote" data-help="Use the last note::Copy the frequency you just played into the target.">Use last measured</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Reference tone <button class="switch" id="toneSw" aria-label="Reference tone" data-help="Reference tone::Plays a steady pitch to tune against by ear. It follows the reference pitch (A4)."></button></h3>
+        <p class="sub">A steady pitch to tune against by ear.</p>
+        <div class="stack">
+          <div class="row nowrap">
+            <select id="toneNote" aria-label="Note" data-help="Note::Pick a note; the frequency follows the reference pitch."></select>
+            <select id="toneOct" aria-label="Octave" data-help="Octave::Middle C is C4."></select>
+            <span class="stepper wide" data-help="Frequency::Or type any frequency from 20 Hz to 5 kHz and press Enter.">
+              <input id="toneHz" type="number" inputmode="decimal" min="20" max="5000" step="0.01" aria-label="Tone frequency in hertz">
+            </span>
+            <span class="unit">Hz</span>
+          </div>
+          <div class="row between">
+            <div class="seg" id="waveSeg" role="group" aria-label="Waveform" data-help="Waveform::Sine is pure and soft. Triangle adds gentle overtones and is easier to hear on small speakers.">
+              <button data-v="sine">Sine</button><button data-v="triangle">Triangle</button>
+            </div>
+            <button class="btn small" id="toneFromTarget" data-help="Play the target::Set the tone to the string or note you are tuning to.">Use target</button>
+          </div>
+          <div class="slider-row"><span>Volume</span><input type="range" id="toneVol" min="0" max="2" step="0.01" aria-label="Tone volume" data-help="Volume::Loudness of the reference tone, up to 200%."><b id="toneVolV"></b></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Signal</h3>
+        <p class="sub">What the microphone hears, steadied on each cycle of the note.</p>
+        <canvas class="scope" id="scope" width="600" height="150" aria-label="Waveform of the input signal" role="img" data-help="Waveform::A live picture of the input, lined up on each cycle. A clean, repeating shape means a clear reading; a ragged one means noise or several notes at once."></canvas>
+        <div class="sig-stats" id="sigStats"></div>
+      </div>
+
+      <div class="card">
+        <h3>Recent notes <button class="btn small ghost" id="historyClear" data-help="Clear::Empty this list. It is never saved and disappears when you close the page.">Clear</button></h3>
+        <p class="sub">Notes you held in tune, this session only.</p>
+        <ol class="history" id="history" data-pitch="bare"></ol>
+      </div>
+
+      <div class="card span">
+        <h3>My tunings</h3>
+        <p class="sub">Your own tunings, saved in this browser.</p>
+        <div class="list" id="myTunings" data-pitch="bare"></div>
+        <div class="row" style="margin-top:12px">
+          <button class="btn small" id="newTuning" data-help="New tuning::Create a tuning for any instrument with up to 12 strings.">New tuning</button>
+          <button class="btn small ghost" id="tunerReset" data-help="Restore defaults::Put the tuner settings back as they were: A4 = 440 Hz, ±3 cents, Auto strings. Your tunings are kept.">Restore defaults</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="view workspace" data-view="metronome" id="view-metronome" aria-label="Metronome" hidden>
+    <section class="face" aria-label="Metronome">
+      <div class="ring-wrap" id="ringWrap">
+        <svg id="ring" viewBox="0 0 400 400" aria-hidden="true"></svg>
+        <div class="center">
+          <div class="bpm-row">
+            <span class="beat-unit" id="beatUnit" data-help="Beat unit::The note value one BPM count refers to. A dotted note means a compound meter felt in dotted beats.">♩</span>
+            <span class="bpm" id="bpmNum" data-help="Tempo::Beats per minute. Change it with the slider, the buttons, the arrow keys or Tap.">100</span>
+            <span class="bpm-unit">BPM</span>
+          </div>
+          <div class="marking" id="marking" data-i18n="text-off" data-help="Tempo marking::The traditional Italian term for this tempo. The ranges are conventions; the full table is in Tools.">Moderato</div>
+          <div class="beatcount" id="beatcount"></div>
+        </div>
+      </div>
+
+      <div class="tempo-line">
+        <button class="round" id="bpmMinus" aria-label="Decrease tempo" data-help="Slower::−1 BPM. Hold to keep going. Key: ↓">−</button>
+        <input type="range" id="bpmSlider" min="20" max="300" value="100" step="1" aria-label="Tempo" data-help="Tempo slider::Drag for large changes, anywhere from 20 to 300 BPM.">
+        <button class="round" id="bpmPlus" aria-label="Increase tempo" data-help="Faster::+1 BPM. Hold to keep going. Key: ↑">+</button>
+      </div>
+      <div class="steps">
+        <button class="chip" data-step="-10" data-help="−10 BPM::Key: Alt + ↓">−10</button>
+        <button class="chip" data-step="-5" data-help="−5 BPM::Key: Shift + ↓">−5</button>
+        <input class="bpm-input" id="bpmInput" type="number" min="20" max="300" value="100" inputmode="numeric" aria-label="Enter tempo" data-help="Exact tempo::Type a number from 20 to 300, then press Enter.">
+        <button class="chip" data-step="5" data-help="+5 BPM::Key: Shift + ↑">+5</button>
+        <button class="chip" data-step="10" data-help="+10 BPM::Key: Alt + ↑">+10</button>
+      </div>
+
+      <div class="transport">
+        <button class="tap" id="tapBtn" data-help="Tap tempo::Tap at least twice in time with the music; the tempo is the average of your last taps. A pause of 2 seconds starts over. Key: T">TAP<small>T</small></button>
+        <button class="play" id="playBtn" aria-label="Play" data-help="Play / pause::Start or pause the click. Pausing keeps your practice time and your place in a program. Key: Space">
+          <svg class="ico-play" viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg>
+          <svg class="ico-pause" viewBox="0 0 24 24"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>
+        </button>
+        <button class="stopb" id="stopBtn" aria-label="Stop" data-help="Stop::Stop, return to beat 1, reset the clocks and save the run to your practice log. Key: R">
+          <svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
+        </button>
+      </div>
+      <div class="clock-row">
+        <div data-help="Elapsed::Practice time of this run, without count-ins and pauses.">Elapsed<b id="elapsed">00:00</b></div>
+        <div id="remainWrap" class="hidden" data-help="Remaining::Time left on the practice timer, or in the current progressive stage.">Remaining<b id="remaining">00:00</b></div>
+        <div data-help="Today::Everything logged today plus the run in progress.">Today<b id="today">00:00</b></div>
+      </div>
+      <div class="status" id="status" aria-live="polite"></div>
+    </section>
+
+    <aside class="quick card" aria-label="Quick settings">
+      <div class="field">
+        <label>Time signature</label>
+        <div class="sig-picks" id="sigPicks"></div>
+        <div class="row" id="customSig">
+          <input class="input narrow" id="sigNum" type="number" min="1" max="32" aria-label="Beats per bar" data-help="Beats per bar::Any number from 1 to 32. Press Enter to apply.">
+          <span style="color:var(--muted)">/</span>
+          <select id="sigDen" aria-label="Beat unit" data-help="Beat unit::The note that counts as one beat: 2 = half note, 4 = quarter, 8 = eighth.">
+            <option value="1">1</option><option value="2">2</option><option value="4">4</option><option value="8">8</option><option value="16">16</option><option value="32">32</option>
+          </select>
+          <div class="seg hidden" id="compoundSeg" data-help="Compound feel::Pulses counts every eighth (6/8 = six beats). Dotted beats groups them in threes (6/8 = two beats) and the tempo counts dotted beats.">
+            <button data-compound="false">Pulses</button>
+            <button data-compound="true">Dotted beats</button>
+          </div>
+        </div>
+      </div>
+      <div class="field">
+        <label>Sound</label>
+        <div class="row nowrap">
+          <select id="quickSound" aria-label="Beat sound" style="flex:1;min-width:0" data-help="Sound::Voice for beats and accents. In Advanced → Sound you can give each role its own voice."></select>
+          <button class="preview-btn" id="quickPreview" aria-label="Listen" data-help="Listen::Play the current beat sound once."><svg viewBox="0 0 24 24"><path d="M6 4l14 8-14 8z"/></svg></button>
+        </div>
+      </div>
+      <div class="field">
+        <label>Count-in</label>
+        <div class="seg" id="countInSeg" data-help="Count-in::Bars of clicks before practice begins. The practice clock, timer and tools start after it.">
+          <button data-v="0">Off</button><button data-v="1">1 bar</button><button data-v="2">2</button><button data-v="4">4</button><button data-v="8">8</button>
+        </div>
+      </div>
+      <div class="field">
+        <label>Volume</label>
+        <div class="row nowrap">
+          <input type="range" id="masterVol" min="0" max="2" step="0.01" aria-label="Master volume" style="flex:1;min-width:0;width:auto" data-help="Volume::Overall loudness of the metronome and of the tuning tones, up to 200%.">
+          <button class="icon-btn" id="muteBtn" aria-label="Mute" data-help="Mute::Silence the output while the metronome keeps time. Key: M">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="wave" d="M16 9a4 4 0 0 1 0 6"/><path class="cross" d="M16 9l5 6M21 9l-5 6"/></svg></button>
+        </div>
+      </div>
+      <div class="row between">
+        <span class="field-label">Floating metronome</span>
+        <button class="switch" id="floatSw" aria-label="Floating metronome" data-help="Floating metronome::A small metronome with the beats, the time signature, tempo buttons, play and stop. It pops out over your other tabs and apps where the browser allows it, and stays in a corner of the page when you scroll away from the big one."></button>
+      </div>
+      <div class="row between">
+        <span class="field-label">Beat view</span>
+        <div class="seg" id="beatViewSeg" data-help="Beat view::Circle shows the bar as a ring. Row lines the beats up from left to right, and each ball grows as it sounds.">
+          <button data-v="circle">Circle</button><button data-v="row">Row</button>
+        </div>
+      </div>
+      <div class="row advanced-only between">
+        <span class="field-label">Visual</span>
+        <div class="seg" id="visualSeg" data-help="Visual::Full shows every flash and pulse. Minimal keeps only the beat markers. Off keeps the ring still; the sound is unchanged.">
+          <button data-v="full">Full</button><button data-v="minimal">Minimal</button><button data-v="off">Off</button>
+        </div>
+      </div>
+      <div class="row advanced-only between" id="pendulumRow"><span class="field-label">Pendulum</span><button class="switch" id="pendulumSw" aria-label="Pendulum" data-help="Pendulum::Adds a needle inside the ring that swings once per beat. Shown in the Circle view."></button></div>
+    </aside>
+
+  <div class="tools">
+  <nav class="tabs" id="tabs" role="tablist">
+    <button data-panel="rhythm" class="on" data-help="Rhythm::Subdivisions, swing and the accent pattern.">Rhythm</button>
+    <button data-panel="sound" data-help="Sound::Voices for each role, levels, stereo position and room.">Sound</button>
+    <button data-panel="practice" data-help="Practice::Silent bars, tempo trainer, progressive stages, polyrhythm and the practice timer.">Practice</button>
+    <button data-panel="sessions" data-help="Sessions::Saved setups (presets) and your practice log.">Sessions</button>
+    <button data-panel="tools" data-help="Tools::Tuning tones, tempo markings, shortcuts and reset.">Tools</button>
+  </nav>
+
+  <!-- Rhythm -->
+  <section class="panel" data-panel="rhythm">
+    <div class="panel-grid">
+      <div class="card span">
+        <h3>Subdivision</h3>
+        <p class="sub">How each beat is divided. Tap a pulse in the strip to accent or mute it.</p>
+        <div class="stack">
+          <div class="subs" id="subPicker"></div>
+          <div class="row between">
+            <div class="seg" id="feelSeg">
+              <button data-v="straight" data-help="Straight::Even pulses.">Straight</button>
+              <button data-v="swing" data-help="Swing::Long-short pairs in a 2:1 ratio, the jazz triplet feel. Works on even subdivisions.">Swing</button>
+              <button data-v="shuffle" data-help="Shuffle::A heavier swing, about 7:3. Works on even subdivisions.">Shuffle</button>
+              <button data-v="dotted" data-help="Dotted::Dotted eighth plus sixteenth, a 3:1 ratio. Works on even subdivisions.">Dotted</button>
+            </div>
+            <span class="legend" id="feelNote"></span>
+          </div>
+          <div class="sub-pattern" id="subPattern" data-help="Pulses in one beat::Widths are drawn to scale. Tap a pulse to cycle normal → accented → muted. The first cell is the beat itself."></div>
+          <div class="slider-row"><span>Subdivision level</span><input type="range" id="subVol" min="0" max="1" step="0.01" aria-label="Subdivision level" data-help="Subdivision level::How loud the in-between pulses are compared with the beat."><b id="subVolV"></b></div>
+        </div>
+      </div>
+      <div class="card span">
+        <h3>Accent pattern <span class="legend">tap a beat: strong · medium · normal · silent</span></h3>
+        <p class="sub">Which beats of the bar are stressed.</p>
+        <div class="stack">
+          <div class="accent-editor" id="accentEditor"></div>
+          <div class="row">
+            <input class="input" id="patternName" placeholder="Pattern name" style="max-width:220px" data-help="Pattern name::Name the current accent pattern so you can reuse it.">
+            <button class="btn small" id="savePattern" data-help="Save pattern::Store this accent pattern. It can be applied to any meter with the same number of beats.">Save pattern</button>
+            <button class="btn small ghost" id="resetPattern" data-help="Reset accents::Return to the default accents for this meter.">Reset</button>
+          </div>
+          <div class="list" id="patternList"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Sound -->
+  <section class="panel" data-panel="sound">
+    <div class="panel-grid">
+      <div class="card span">
+        <h3>Voices</h3>
+        <p class="sub">Each part of the click has its own voice. Change one and you hear it straight away.</p>
+        <div class="roles" id="roleRows"></div>
+      </div>
+      <div class="card span">
+        <h3>Listen <span class="legend">tap a voice to hear it; nothing changes until you pick it above</span></h3>
+        <div class="voices" id="voices"></div>
+      </div>
+      <div class="card">
+        <h3>Levels</h3>
+        <div class="stack" id="levels"></div>
+      </div>
+      <div class="card">
+        <h3>Space</h3>
+        <p class="sub">Stereo position for each layer and an optional touch of room.</p>
+        <div class="stack" id="space"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Practice -->
+  <section class="panel" data-panel="practice">
+    <div class="panel-grid">
+      <div class="feature" id="fSilent">
+        <div class="head"><strong>Silent bars</strong><button class="switch" data-toggle="silent" aria-label="Silent bars" data-help="Silent bars::The click plays some bars, then drops out completely (beats, subdivisions and polyrhythm) for some bars. Keep the pulse in your head and check yourself when it returns."></button></div>
+        <div class="body">Play <span class="stepper" data-stepper="silent.play" data-min="1" data-max="32" data-help="Bars played::How many bars sound before the silence."></span> bars, mute <span class="stepper" data-stepper="silent.silence" data-min="1" data-max="32" data-help="Bars muted::How many bars stay silent."></span> bars</div>
+      </div>
+      <div class="feature" id="fTrainer">
+        <div class="head"><strong>Tempo trainer</strong><button class="switch" data-toggle="trainer" aria-label="Tempo trainer" data-help="Tempo trainer::Changes the tempo by a step every few bars until it reaches the target. It starts from your current tempo, and Stop takes you back to it."></button></div>
+        <div class="body">Start at <span class="stepper" data-stepper="trainer.start" data-min="20" data-max="300" data-help="Start tempo::Linked to the main tempo while stopped: change either one and the other follows."></span> BPM, change by <span class="stepper" data-stepper="trainer.step" data-min="1" data-max="50" data-help="Step::BPM added or removed at each change."></span> every <span class="stepper" data-stepper="trainer.every" data-min="1" data-max="64" data-help="Interval::Bars between changes."></span> bars, until <span class="stepper" data-stepper="trainer.target" data-min="20" data-max="300" data-help="Target::The tempo to stop at. Below the start tempo, the trainer slows down instead."></span> BPM <span class="note" id="trainerDir"></span></div>
+      </div>
+      <div class="feature span" id="fProg">
+        <div class="head"><strong>Progressive practice</strong><button class="switch" data-toggle="progressive" aria-label="Progressive practice" data-help="Progressive practice::A list of tempos, each held for a set time; the metronome moves on by itself. While it is on, the main tempo controls edit the current stage."></button></div>
+        <div class="body"><div class="stages" id="stages"></div><button class="btn small" id="addStage" data-help="Add stage::Adds a stage 5 BPM faster than the last one, with the same length.">Add stage</button><span class="note" id="progTotal"></span></div>
+      </div>
+      <div class="feature" id="fPoly">
+        <div class="head"><strong>Polyrhythm</strong><button class="switch" data-toggle="poly" aria-label="Polyrhythm" data-help="Polyrhythm::A second voice plays evenly spaced pulses across each bar, against your beats. It is drawn on the inner ring."></button></div>
+        <div class="body">
+          <div class="ratio-picks" id="ratioPicks"></div>
+          <span>Custom: <span class="stepper" data-stepper="poly.against" data-min="2" data-max="12" data-help="Pulses per bar::How many evenly spaced pulses the second voice plays in each bar, against the current meter."></span> pulses per bar</span>
+        </div>
+      </div>
+      <div class="feature" id="fTimer">
+        <div class="head"><strong>Practice timer</strong><button class="switch" data-toggle="timer" aria-label="Practice timer" data-help="Practice timer::Stops the metronome after this much practice time and saves the run. Count-ins and pauses don't count."></button></div>
+        <div class="body"><span class="stepper" data-stepper="timer.minutes" data-min="0" data-max="180" data-help="Minutes"></span> min <span class="stepper" data-stepper="timer.seconds" data-min="0" data-max="59" data-help="Seconds"></span> sec, then stop
+          <label class="row" style="gap:6px" data-help="Chime::Play a soft two-note bell when time is up."><input type="checkbox" id="timerNotify"> chime when done</label></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Sessions -->
+  <section class="panel" data-panel="sessions">
+    <div class="panel-grid">
+      <div class="card">
+        <h3>Presets</h3>
+        <p class="sub">Save the whole setup: tempo, meter, rhythm, sounds and practice tools.</p>
+        <div class="stack">
+          <div class="row nowrap"><input class="input" id="sessionName" placeholder="Name this setup, e.g. Bach allemande" style="flex:1;min-width:0" data-help="Session name::Names the preset you save and the runs you log."><button class="btn primary" id="savePreset" data-help="Save preset::Store the current setup under this name.">Save</button></div>
+          <div class="list" id="presetList"></div>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Practice log <button class="btn small ghost danger" id="clearHistory" data-help="Clear log::Delete every logged run. Presets are kept.">Clear</button></h3>
+        <p class="sub">Every run of at least ten seconds is logged when you press Stop.</p>
+        <div class="stack">
+          <div class="stats" id="stats"></div>
+          <div class="list" id="historyList"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Tools -->
+  <section class="panel" data-panel="tools">
+    <div class="panel-grid">
+      <div class="card">
+        <h3>Tuning reference <button class="switch" id="refSw" aria-label="Reference tone" data-help="Reference tone::A steady A4 to tune against by ear. It plays with or without the metronome. It does not listen to your instrument."></button></h3>
+        <p class="sub">A pure tone for tuning by ear. To tune with the microphone, open the Tuner.</p>
+        <div class="stack">
+          <div class="slider-row"><span>A4 =</span><input type="range" id="refFreq" min="430" max="450" step="0.5" aria-label="Reference frequency" data-help="A4 frequency::From 430 to 450 Hz. 440 is the standard; 442–443 is common in orchestras."><b id="refFreqV">440 Hz</b></div>
+          <div class="row"><button class="chip" data-ref="432">432</button><button class="chip" data-ref="440">440</button><button class="chip" data-ref="442">442</button><button class="chip" data-ref="443">443</button></div>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Frequency generator <button class="switch" id="genSw" aria-label="Frequency generator" data-help="Frequency generator::A steady tone at any pitch from 20 Hz to 5 kHz, for drones and intonation work."></button></h3>
+        <p class="sub">Any pitch from 20 Hz to 5 kHz, with its nearest note name.</p>
+        <div class="stack">
+          <div class="slider-row"><span id="genNote">A4</span><input type="range" id="genSlider" min="0" max="1000" step="1" aria-label="Frequency" data-help="Frequency::Logarithmic: every octave takes the same distance. The label shows the nearest note and how many cents away it is."><b id="genV">440 Hz</b></div>
+          <div class="row"><input class="input narrow" id="genInput" type="number" min="20" max="5000" step="0.1" style="width:100px" aria-label="Frequency in hertz" data-help="Exact frequency::Type a value in hertz and press Enter."> <span class="note">Hz</span></div>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Tempo markings</h3>
+        <p class="sub">Traditional Italian terms and their approximate ranges.</p>
+        <table id="markingTable" data-i18n="text-off" data-help="Tempo markings::The marking for your current tempo is highlighted."></table>
+      </div>
+      <div class="card">
+        <h3>Keyboard shortcuts</h3>
+        <div class="shortcuts" id="shortcuts"></div>
+        <p class="note" style="margin-top:12px">Shortcuts pause while you type in a text field or a dialog is open.</p>
+        <div class="row" style="margin-top:14px"><button class="btn small ghost danger" id="resetAll" data-help="Reset all settings::Restore every setting to its default. Presets, saved patterns and the log are kept.">Reset all settings</button></div>
+      </div>
+    </div>
+  </section>
+  </div>
+  </section>
+
+  <footer class="foot">
+    <p class="motto">Made for musicians, by a musician</p>
+    <nav aria-label="About this app"><button data-open="about">About</button><button data-open="privacy">Privacy</button><button data-open="feedback">Feedback</button></nav>
+  </footer>
+</div>
+
+<div class="gate hidden" id="gate">
+  <div class="box">
+    <h2 id="gateTitle">Metronome</h2>
+    <p id="gateText">Browsers keep audio silent until you touch the page. Tap below to enable sound.</p>
+    <button class="btn primary" id="gateBtn">Enable audio</button>
+  </div>
+</div>
+<div class="dlg" id="prefs-dlg" role="dialog" aria-modal="true" aria-labelledby="prefs-title" hidden>
+  <div class="dlg-box settings-box" tabindex="-1"><span class="dlg-grip"></span><button class="dlg-x" data-close aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <h2 id="prefs-title">Settings</h2>
+    <nav class="set-nav" id="setNav" aria-label="Sections">
+      <button type="button" class="chip" data-go="set-language">Language</button>
+      <button type="button" class="chip" data-go="set-appearance">Appearance</button>
+      <button type="button" class="chip" data-go="set-access">Accessibility</button>
+      <button type="button" class="chip" data-go="set-tuner">Tuner</button>
+      <button type="button" class="chip" data-go="set-metronome">Metronome</button>
+    </nav>
+
+    <section class="set-group" id="set-language" aria-labelledby="set-language-h">
+      <h3 class="set-h" id="set-language-h">Language and notation</h3>
+      <div class="pref-section" id="langSection" data-help="Language::The language of the whole app, tuner and metronome. Note names and note values follow it, unless you choose another notation below.">
+        <label class="field-label" for="langSelect">Language</label>
+        <select id="langSelect" class="lang-select" translate="no"></select>
+      </div>
+      <div class="pref-section">
+        <span class="field-label" id="notationLabel">Music notation</span>
+        <div class="notation-list" id="notationList" role="radiogroup" aria-labelledby="notationLabel"></div>
+        <p class="terms-example"><span class="ex-label">Example</span> <span id="termsExample" translate="no"></span></p>
+      </div>
+    </section>
+
+    <section class="set-group" id="set-appearance" aria-labelledby="set-appearance-h">
+      <h3 class="set-h" id="set-appearance-h">Appearance</h3>
+      <div class="pref-section">
+        <span class="field-label">Theme</span>
+        <div class="seg" id="themeSeg">
+          <button data-v="light" data-help="Light::Light background in every palette.">Light</button>
+          <button data-v="dark" data-help="Dark::Dark background in every palette. Easier on the eyes on stage or at night.">Dark</button>
+          <button data-v="auto" data-help="Auto::Follows your device: light by day, dark when your device switches to dark mode.">Auto</button>
+        </div>
+      </div>
+      <div class="pref-section">
+        <span class="field-label">Colors</span>
+        <div class="palettes" id="palettes"></div>
+      </div>
+    </section>
+
+    <section class="set-group" id="set-access" aria-labelledby="set-access-h">
+      <h3 class="set-h" id="set-access-h">Accessibility</h3>
+      <div class="set-row">
+        <div class="set-text"><span class="set-name" id="fsName">Text size</span><span class="set-desc">Labels, buttons and help text throughout the app.</span></div>
+        <span class="stepper set-step" role="group" aria-labelledby="fsName" data-help="Text size::Make the app’s text smaller or larger, from 80% to 160%. The tuner’s note and the tempo have their own size in Stand mode.">
+          <button type="button" id="fsMinus" aria-label="Smaller text">−</button><output id="fsVal" translate="no">100%</output><button type="button" id="fsPlus" aria-label="Larger text">+</button>
+        </span>
+      </div>
+      <div class="set-row">
+        <div class="set-text"><span class="set-name">Stand mode</span><span class="set-desc">Large readouts you can see from a music stand: the note, the tuning direction, the tempo and the beats.</span></div>
+        <button class="switch" id="standSw" aria-label="Stand mode" data-help="Stand mode::Enlarges the tuner’s gauge and note and the metronome’s ring and tempo, and moves the settings below them, so you can read them from a distance."></button>
+      </div>
+      <div class="set-row sub" id="standSizeRow">
+        <div class="set-text"><span class="set-name" id="standName">Stand mode size</span></div>
+        <span class="stepper set-step" role="group" aria-labelledby="standName" data-help="Stand mode size::How large the readouts are in Stand mode, from 120% to 200%.">
+          <button type="button" id="standMinus" aria-label="Smaller readouts">−</button><output id="standVal" translate="no">140%</output><button type="button" id="standPlus" aria-label="Larger readouts">+</button>
+        </span>
+      </div>
+      <div class="set-row">
+        <div class="set-text"><span class="set-name">High contrast</span><span class="set-desc">Black and white with bold borders. Works in light and dark.</span></div>
+        <button class="switch" id="contrastSw" aria-label="High contrast" data-help="High contrast::Switches to the High contrast palette. Turn it off to go back to the colors you had before."></button>
+      </div>
+      <div class="set-row">
+        <div class="set-text"><span class="set-name">Colorblind-safe tuner</span><span class="set-desc">In tune is blue, out of tune is orange: colors that stay distinct with every common type of color blindness.</span></div>
+        <button class="switch" id="cvdSw" aria-label="Colorblind-safe tuner colors" data-help="Colorblind-safe tuner::Replaces the tuner’s in-tune and out-of-tune colors with a blue and an orange that people with red-green or blue-yellow color blindness can tell apart. The arrows and the check mark still show the direction."></button>
+      </div>
+      <div class="cvd-preview" aria-hidden="true"><span class="cv ok"><i></i>In tune</span><span class="cv off"><i></i>Out of tune</span></div>
+    </section>
+
+    <section class="set-group" id="set-tuner" aria-labelledby="set-tuner-h">
+      <h3 class="set-h" id="set-tuner-h">Tuner</h3>
+      <div class="set-row">
+        <div class="set-text"><span class="set-name">Left-handed</span><span class="set-desc">Strings run from highest to lowest, and the tuner’s settings move to the left side of the screen.</span></div>
+        <button class="switch" id="leftySw2" aria-label="Left-handed layout" data-help="Left-handed::For left-handed guitar, bass, ukulele and other instruments. The arrow keys follow the strings as you see them."></button>
+      </div>
+    </section>
+
+    <section class="set-group" id="set-metronome" aria-labelledby="set-metronome-h">
+      <h3 class="set-h" id="set-metronome-h">Metronome</h3>
+      <div class="set-row">
+        <div class="set-text"><span class="set-name">Floating metronome</span><span class="set-desc" id="floatDesc">A small metronome that floats over your other tabs and apps, and in a corner of the page when you scroll away from the big one.</span></div>
+        <button class="switch" id="floatSw2" aria-label="Floating metronome" data-help="Floating metronome::Shows the beats of your time signature, the time signature, tempo buttons, play and stop. Also in the metronome’s quick settings."></button>
+      </div>
+    </section>
+  </div>
+</div>
+
+<div class="dlg" id="shortcuts-dlg" role="dialog" aria-modal="true" aria-labelledby="shortcuts-title" hidden>
+  <div class="dlg-box" tabindex="-1"><span class="dlg-grip"></span><button class="dlg-x" data-close aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <h2 id="shortcuts-title">Keyboard shortcuts</h2>
+    <div class="shortcuts" id="shortcuts2" style="margin-top:14px"></div>
+  </div>
+</div>
+
+<div class="dlg" id="feedback-dlg" role="dialog" aria-modal="true" aria-labelledby="feedback-title" hidden>
+  <div class="dlg-box" tabindex="-1"><span class="dlg-grip"></span><button class="dlg-x" data-close aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <h2 id="feedback-title">Feedback and contact</h2>
+    <p>Found a bug, have an idea for a feature, or just want to say hello? Send the developer a message on X.</p>
+    <div class="contact">
+      <a id="xLink" href="https://x.com/segfaultetude" target="_blank" rel="noopener noreferrer" data-autofocus>
+        <span class="at" aria-hidden="true">@</span>
+        <span class="who"><b>X (Twitter)</b><span>@segfaultetude · mention or message</span></span>
+        <svg class="ext" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>
+      </a>
+    </div>
+    <div class="dlg-foot">
+      <p class="note">Reporting a bug? Include your device and what you were doing.</p>
+      <button class="btn small" id="copyDetails" data-help="Copy details::Copies the app version and your browser and device type, to paste into your message. Nothing is sent anywhere.">Copy app details</button>
+    </div>
+  </div>
+</div>
+
+<div class="dlg" id="about-dlg" role="dialog" aria-modal="true" aria-labelledby="about-title" hidden>
+  <div class="dlg-box" tabindex="-1"><span class="dlg-grip"></span><button class="dlg-x" data-close aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <svg class="logo about-logo" aria-hidden="true" focusable="false"><use href="#logo-mark" width="100%" height="100%"/></svg>
+    <h2 id="about-title" class="app-name" translate="no">Tune Up</h2>
+    <div class="version">Version <b id="appVersion">3.0.0</b><span id="appReleased">December 2026</span></div>
+    <p class="motto-line">Made for musicians, by a musician</p>
+    <p>A chromatic tuner and a practice metronome, built to be used every day. Free, not for profit, with no accounts, ads or tracking.</p>
+    <div class="about-links">
+      <button class="btn small" data-open="feedback">Feedback</button>
+      <button class="btn small" data-open="privacy">Privacy</button>
+      <button class="btn small" data-open="prefs">Settings</button>
+      <button class="btn small" data-open="shortcuts">Keyboard shortcuts</button>
+    </div>
+    <p class="credits">The tuner analyses sound on your device, and every sound you hear is synthesized in your browser.</p>
+  </div>
+</div>
+
+<div class="dlg" id="tunings-dlg" role="dialog" aria-modal="true" aria-labelledby="tunings-title" hidden>
+  <div class="dlg-box tunings-box" tabindex="-1"><span class="dlg-grip"></span><button class="dlg-x" data-close aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <h2 id="tunings-title">Instrument and tuning</h2>
+    <div class="inst-picks" id="instPicks" role="tablist" aria-label="Instruments"></div>
+    <div class="tuning-list" id="tuningList" role="list"></div>
+    <form class="tuning-editor" id="tuningEditor" hidden novalidate>
+      <h3 id="editorTitle">New tuning</h3>
+      <label class="field"><span class="field-label">Name</span><input class="input" id="edName" maxlength="40" autocomplete="off" placeholder="Nashville high strung"></label>
+      <label class="field"><span class="field-label">Instrument</span><select id="edInst"></select></label>
+      <label class="field"><span class="field-label">Strings, lowest first</span><input class="input" id="edNotes" data-pitch="bare" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="E2 A2 D3 G3 B3 E4"></label>
+      <div class="ed-strings" id="edPreview" aria-live="polite" data-pitch="bare"></div>
+      <div class="ed-tools">
+        <button type="button" class="btn small" id="edAdd" data-help="Add a string::Adds a string a fourth above the highest one. Up to 12 strings.">Add a string</button>
+        <button type="button" class="btn small ghost" id="edRemove" data-help="Remove a string::Removes the highest string.">Remove a string</button>
+        <span class="note">− and + move a string by a semitone</span>
+      </div>
+      <p class="ed-errors" id="edErrors" role="alert" translate="no"></p>
+      <div class="row between">
+        <button type="button" class="btn small ghost danger" id="edDelete">Delete</button>
+        <div class="row">
+          <button type="button" class="btn small ghost" id="edCancel">Cancel</button>
+          <button type="submit" class="btn small primary" id="edSave">Save tuning</button>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="dlg" id="privacy-dlg" role="dialog" aria-modal="true" aria-labelledby="privacy-title" hidden>
+  <div class="dlg-box privacy-body" tabindex="-1"><span class="dlg-grip"></span><button class="dlg-x" data-close aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <h2 id="privacy-title">Privacy</h2>
+<!-- privacy:start -->
+<p class="lead">This app collects nothing about you. There are no accounts, analytics, trackers, cookies or ads, and no data is sold or shared, because none is gathered in the first place.</p>
+<h3>Not for profit</h3>
+<p>The app is currently a free, not-for-profit project. It earns nothing from you or from your data.</p>
+<h3>The microphone</h3>
+<p>The tuner uses your microphone only while it is listening: after you press Start and your browser asks for your permission. The sound is analysed on your device, as it arrives, to measure its pitch. It is never recorded, stored or sent anywhere. The microphone is released when you press Stop, switch to the metronome, leave or hide the page, or after five minutes without a note. You can withdraw the permission at any time in your browser’s site settings.</p>
+<h3>What stays on your device</h3>
+<p>Your settings, custom tunings, metronome presets, saved accent patterns and practice log are kept in your browser’s local storage, on your own device. They are never sent anywhere. The tuner’s list of recent notes exists only while the page is open. Clearing this site’s data in your browser removes everything; the reset and delete buttons in the app remove their parts.</p>
+<h3>No trackers, no ads</h3>
+<p>The app loads no analytics, advertising or third-party scripts and sets no cookies. It uses your device’s own typeface and makes every sound itself, so using it doesn’t contact any other company, and the page tells your browser to refuse connections to other sites.</p>
+<h3>Hosting</h3>
+<p>This website is hosted for free using GitHub Pages. When you visit the site, GitHub may automatically process certain technical information, including your IP address, browser information, and access timestamps, to deliver the website and maintain the security and integrity of its hosting service. This information is handled by GitHub, not directly collected or stored by the website owner.</p>
+<h3>Links to other sites</h3>
+<p>The feedback button opens X. Once you are there, its privacy policy applies.</p>
+<h3>If this changes</h3>
+<p>This describes the app as it is today. If that ever changes, this page will be updated before the change takes effect, with the date of the update.</p>
+<h3>Contact</h3>
+<p>Questions about privacy: @segfaultetude on <a href="https://x.com/segfaultetude" target="_blank" rel="noopener noreferrer">X</a>.</p>
+<p class="updated">Last updated December 2026</p>
+<!-- privacy:end -->
+    <p data-standalone-only style="margin-top:6px"><a href="privacy.html" target="_blank" rel="noopener">Open as a separate page</a></p>
+  </div>
+</div>
+<div class="tip" id="tip" role="tooltip" data-i18n="off"><div class="tip-title"></div><div class="tip-body"></div><span class="tip-arrow"></span></div>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="js/core/version.js"></script>
+<script src="js/core/dom.js"></script>
+<script src="js/metronome/rhythm.js"></script>
+<script src="js/metronome/sounds.js"></script>
+<script src="js/metronome/engine.js"></script>
+<script src="js/metronome/store.js"></script>
+<script src="js/core/help.js"></script>
+<script src="js/core/dialogs.js"></script>
+<script src="js/metronome/mini.js"></script>
+<script src="js/metronome/ui.js"></script>
+<script src="js/tuner/notes.js"></script>
+<script src="js/tuner/pitch.js"></script>
+<script src="js/tuner/confidence.js"></script>
+<script src="js/tuner/stabilizer.js"></script>
+<script src="js/tuner/tunings.js"></script>
+<script src="js/tuner/store.js"></script>
+<script src="js/tuner/audio.js"></script>
+<script src="js/tuner/engine.js"></script>
+<script src="js/tuner/model.js"></script>
+<script src="js/tuner/ui.js"></script>
+<script src="js/core/views.js"></script>
+<script src="js/core/main.js"></script>
+</body>
+</html>

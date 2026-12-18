@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="250 122 754 1001" width="754" height="1001">
+  <title>Tune Up logo</title>
+  <circle cx="623" cy="460" r="333" fill="#BC834B"/>
+  <path fill="#1F3337" d="M 510,305 Q 535,255 590,255 L 665,255 Q 720,255 745,305
+  L 970,955 Q 998,1050 948,1090 Q 915,1118 868,1118 L 386,1118
+  Q 338,1118 304,1090 Q 255,1050 283,955 Z"/>
+  <path fill="#FBEDDF" stroke="#FCF3EA" stroke-width="8" d="M 553,335 Q 570,305 605,305 L 650,305
+  Q 682,305 695,335 L 910,965 Q 925,1015 895,1040 Q 870,1058 840,1058 L 412,1058
+  Q 376,1058 352,1035 Q 330,1010 342,968 Z"/>
+  <g stroke="#3E342E" stroke-width="12" stroke-linecap="round" fill="none">
+  <line x1="627" y1="355" x2="627" y2="815"/>
+  <line x1="573" y1="447" x2="680" y2="447"/>
+  <line x1="573" y1="545" x2="680" y2="545"/>
+  <line x1="573" y1="640" x2="681" y2="640"/>
+  </g>
+  <line x1="705" y1="765" x2="872" y2="428" stroke="#FCF3EA" stroke-width="64" stroke-linecap="round"/>
+  <line x1="705" y1="765" x2="872" y2="428" stroke="#2A6363" stroke-width="30" stroke-linecap="round"/>
+  <circle cx="703" cy="772" r="49" fill="#2A6363"/>
+  <path fill="#1A4447" stroke="#FCF3EA" stroke-width="6" d="M 398,925 Q 422,843 482,843 L 770,843
+  Q 834,843 860,925 L 885,980 Q 898,1036 845,1040 L 410,1040 Q 356,1036 368,980 Z"/>
+  <polygon points="603,857 651,857 627,896" fill="#EED48A" stroke="#EED48A" stroke-width="4" stroke-linejoin="round"/>
+  <g stroke-linecap="round" stroke-width="15">
+  <line x1="471" y1="965" x2="471" y2="988" stroke="#93ABA8"/>
+  <line x1="510" y1="952" x2="510" y2="988" stroke="#93ABA8"/>
+  <line x1="549" y1="938" x2="549" y2="988" stroke="#EED48A"/>
+  <line x1="589" y1="928" x2="589" y2="988" stroke="#EED48A"/>
+  <line x1="665" y1="928" x2="665" y2="988" stroke="#EED48A"/>
+  <line x1="704" y1="938" x2="704" y2="988" stroke="#EED48A"/>
+  <line x1="743" y1="952" x2="743" y2="988" stroke="#93ABA8"/>
+  <line x1="781" y1="965" x2="781" y2="988" stroke="#93ABA8"/>
+  <line x1="627" y1="916" x2="627" y2="1020" stroke="#FBEDDF" stroke-width="14"/>
+  </g>
+  <path d="M 412,928 L 412,990 Q 440,975 438,958 Q 434,942 412,957"
+  fill="none" stroke="#FBEDDF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <g stroke="#FBEDDF" stroke-linecap="round" fill="none">
+  <line x1="829" y1="930" x2="827" y2="992" stroke-width="5"/>
+  <line x1="845" y1="928" x2="843" y2="990" stroke-width="5"/>
+  <line x1="815" y1="953" x2="855" y2="946" stroke-width="6"/>
+  <line x1="815" y1="974" x2="855" y2="967" stroke-width="6"/>
+  </g>
+</svg>
