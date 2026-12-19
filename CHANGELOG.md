@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.1.0
+
+The app is now called **Grelova**: in the header, the page and tab titles, the home-screen name, About, the privacy page, the 404 page, the docs and the package name. The logo, the tools and everything you have saved in the browser stay as they were.
+
 ## 3.0.0
 
 The app is now called **Tune Up**, with a new logo and app icons. It opens on a start screen, fills the whole window on a computer and has a new, calmer look.

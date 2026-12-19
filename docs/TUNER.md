@@ -1,6 +1,6 @@
 # The tuner: how it works
 
-This is the technical guide to the tuner of **Tune Up**: architecture, the audio pipeline, the pitch-detection algorithm, confidence and stabilisation, the maths, presets, privacy, deployment, testing and known limitations. The tuner arrived in 2.0; version 2.1 rebuilt its audio processing after a field report that the low E string was hard to catch on a phone (what changed, and why, is in [What changed in 2.1](#what-changed-in-21)). The metronome is described in the README and in the comments of `js/metronome/engine.js`. A plain-language explanation of the algorithm and of what the tuner shows is [docs/TUNER-ALGORITHM.md](TUNER-ALGORITHM.md). The step-by-step manual test, for real instruments on real phones, is [docs/TUNER-TESTING.md](TUNER-TESTING.md).
+This is the technical guide to the tuner of **Grelova**: architecture, the audio pipeline, the pitch-detection algorithm, confidence and stabilisation, the maths, presets, privacy, deployment, testing and known limitations. The tuner arrived in 2.0; version 2.1 rebuilt its audio processing after a field report that the low E string was hard to catch on a phone (what changed, and why, is in [What changed in 2.1](#what-changed-in-21)). The metronome is described in the README and in the comments of `js/metronome/engine.js`. A plain-language explanation of the algorithm and of what the tuner shows is [docs/TUNER-ALGORITHM.md](TUNER-ALGORITHM.md). The step-by-step manual test, for real instruments on real phones, is [docs/TUNER-TESTING.md](TUNER-TESTING.md).
 
 ## Contents
 

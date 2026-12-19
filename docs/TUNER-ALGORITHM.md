@@ -1,6 +1,6 @@
 # How the tuner hears a note
 
-This document explains the algorithm behind the tuner in Tune Up: what it is called, how it turns microphone sound into a note and a number of cents, and how to read what it shows. It is written to be understood without a signal-processing background; the formulas are there for those who want them. The engineering reference, with every constant, measurement and test, is [TUNER.md](TUNER.md).
+This document explains the algorithm behind the tuner in Grelova: what it is called, how it turns microphone sound into a note and a number of cents, and how to read what it shows. It is written to be understood without a signal-processing background; the formulas are there for those who want them. The engineering reference, with every constant, measurement and test, is [TUNER.md](TUNER.md).
 
 ## In one paragraph
 

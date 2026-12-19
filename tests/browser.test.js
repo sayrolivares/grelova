@@ -83,8 +83,8 @@ t('first visit asks which tool to use and remembers the choice; the logo goes ba
   const { page, done } = await open({ viewport: { width: 1280, height: 860 }, mobile: false, hash: '' });
   assert.equal(await page.evaluate(() => document.body.dataset.view), 'home');
   assert.ok(!(await page.isVisible('#view-tuner')) && !(await page.isVisible('#view-metronome')));
-  assert.equal(await page.title(), 'Tune Up');
-  assert.equal(await page.textContent('#about-title'), 'Tune Up');
+  assert.equal(await page.title(), 'Grelova');
+  assert.equal(await page.textContent('#about-title'), 'Grelova');
   await page.screenshot({ path: path.join(SHOTS, 'desktop-home.png') });
   await page.click('.home-pick[data-view-btn="metronome"]');
   assert.equal(await page.evaluate(() => document.body.dataset.view), 'metronome');

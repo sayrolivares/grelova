@@ -1,7 +1,7 @@
 {
-  "name": "tune-up",
-  "version": "3.0.0",
-  "description": "Tune Up: a practice metronome and a chromatic tuner for musicians — static web app, no build step required.",
+  "name": "grelova",
+  "version": "3.1.0",
+  "description": "Grelova: a practice metronome and a chromatic tuner for musicians — static web app, no build step required.",
   "private": true,
   "scripts": {
     "test": "node tests/rhythm.test.js && node tests/engine.test.js && node tests/notation.test.js && node tests/i18n.test.js && node tests/themes.test.js && node tests/privacy.test.js && node tests/notes.test.js && node tests/pitch.test.js && node tests/pitch-stabilizer.test.js && node tests/tunings.test.js && node tests/tuner-model.test.js && node tests/tuner-engine.test.js && node tests/tuning-scenarios.test.js",

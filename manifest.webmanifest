@@ -1,6 +1,6 @@
 {
-  "name": "Tune Up",
-  "short_name": "Tune Up",
+  "name": "Grelova",
+  "short_name": "Grelova",
   "description": "A practice metronome and a chromatic tuner, made for musicians, by a musician.",
   "start_url": "./",
   "scope": "./",

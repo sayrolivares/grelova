@@ -2,8 +2,8 @@
 (function (root) {
   const MN = (root.MN = root.MN || {});
   MN.APP = Object.freeze({
-    name: 'Tune Up',
-    version: '3.0.0',
+    name: 'Grelova',
+    version: '3.1.0',
     released: 'December 2026',
     links: Object.freeze({ x: 'https://x.com/segfaultetude' }),
   });

@@ -30,7 +30,7 @@ function htmlStrings(file) {
   for (const m of s.replace(noTr, '').replace(/<[^>]+>/g, '\u0000').split('\u0000')) add(m);
   return out;
 }
-const UNTRANSLATED_OK = new Set(['Tune Up', 'Hz', 'BPM', 'Moderato', 'TAP', 'X (Twitter)', 'Nashville high strung', 'DADGAD', 'Vintage', 'Banjo', 'Marimba', 'Esc', 'Total', 'Solo', 'Viola', 'Normal', 'Simple', 'Manual', 'Auto', 'Tempo', 'Swing', 'Shuffle', 'Visual', 'min', 'Cents', 'Contact', 'Version', 'Notes']);
+const UNTRANSLATED_OK = new Set(['Grelova', 'Hz', 'BPM', 'Moderato', 'TAP', 'X (Twitter)', 'Nashville high strung', 'DADGAD', 'Vintage', 'Banjo', 'Marimba', 'Esc', 'Total', 'Solo', 'Viola', 'Normal', 'Simple', 'Manual', 'Auto', 'Tempo', 'Swing', 'Shuffle', 'Visual', 'min', 'Cents', 'Contact', 'Version', 'Notes']);
 const required = new Set([...htmlStrings('index.html'), ...htmlStrings('privacy.html')]);
 for (const inst of MN.tunings.INSTRUMENTS) {
   required.add(inst.name); required.add(inst.blurb);

@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="icons/logo.svg" width="96" alt="Tune Up logo">
+  <img src="icons/logo.svg" width="96" alt="Grelova logo">
 </p>
 
-<h1 align="center">Tune Up</h1>
+<h1 align="center">Grelova</h1>
 
 <p align="center">
   <em>Made for musicians, by a musician.</em><br>
@@ -129,4 +129,4 @@ npm run test:browser     # end-to-end in Chrome with a fake microphone (needs Pl
 ## Feedback
 
 Found a bug or have an idea? Get in touch on [X](https://x.com/segfaultetude) (@segfaultetude), or open an issue here.
-# tune-up
+# grelova
