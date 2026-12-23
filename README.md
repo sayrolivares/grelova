@@ -128,7 +128,10 @@ npx serve .              # run locally from this folder (the one with index.html
 npm test                 # unit, scenario, engine and translation tests, plain node
 npm run test:recordings  # the tuner on 165 real recordings (downloads them; needs npm and ffmpeg)
 npm run test:browser     # end-to-end in Chrome with a fake microphone (needs Playwright)
+npm run build            # optional lean bundle in dist/; locales load on demand
 ```
+
+`node build.js --all-locales` instead creates one fully self-contained HTML file with every language embedded.
 
 ## Feedback
 

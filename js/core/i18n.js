@@ -256,7 +256,6 @@
     if (root.document) {
       document.documentElement.lang = l;
       if (started) walk(document, true);
-      document.documentElement.classList.remove('i18n-pending');
     }
     for (const fn of listeners) { try { fn(l); } catch (e) { console.error(e); } }
     return l;
@@ -288,9 +287,9 @@
     TABLES,
   };
 
-  /* Before the first paint: the saved (or browser) language is applied at once. While a
-     language file loads, the page stays hidden for at most 1.5 s instead of flashing
-     English. */
+  /* Apply the saved (or browser) language without hiding the first paint. The source
+     language stays visible while a locale loads; when it arrives, translate the page and
+     notify the UI listeners just as an explicit language change would. */
   if (root.document && NT()) {
     let saved = {};
     saved = (MN.storage && MN.storage.read('metronome.v1.settings', {})) || {};
@@ -299,9 +298,7 @@
     lang = p.lang;
     document.documentElement.lang = lang;
     if (lang !== 'en' && !has(lang)) {
-      document.documentElement.classList.add('i18n-pending');
-      setTimeout(() => document.documentElement.classList.remove('i18n-pending'), 1500);
-      ensure(lang).then((ok) => { if (!ok) lang = 'en'; compiled = null; cache.clear(); if (started) walk(document, true); document.documentElement.classList.remove('i18n-pending'); for (const fn of listeners) { try { fn(lang); } catch (e) {} } });
+      ensure(lang).then((ok) => { if (!ok) lang = 'en'; compiled = null; cache.clear(); if (started) walk(document, true); for (const fn of listeners) { try { fn(lang); } catch (e) {} } });
     }
   }
 })(typeof window !== 'undefined' ? window : globalThis);

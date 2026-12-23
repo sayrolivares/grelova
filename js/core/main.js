@@ -5,8 +5,17 @@
   const store = new MN.Store();
   const engine = new MN.Engine(store);
   MN.ui.init(store, engine);
-  const tuner = MN.tunerUI.init({ appStore: store, toast: MN.toast });
-  MN.views.init();
+  let tuner = null;
+  const ensureTuner = () => {
+    if (!tuner) tuner = MN.tunerUI.init({ appStore: store, toast: MN.toast });
+    return tuner;
+  };
+  /* Keep the console/test API lazy without initializing the hidden tuner at startup. */
+  Object.defineProperty(window, 'tuner', {
+    configurable: true, enumerable: true,
+    get: ensureTuner,
+    set: (value) => { tuner = value; },
+  });
+  MN.views.init({ beforeShow: (view) => { if (view === 'tuner') ensureTuner(); } });
   window.metronome = { store, engine };   // handy for the console
-  window.tuner = tuner;
 })();

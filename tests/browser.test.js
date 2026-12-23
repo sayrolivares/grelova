@@ -87,14 +87,17 @@ t('opens directly on the metronome; deep links and the logo still work', async (
   assert.equal(await page.$('#view-home'), null, 'the tool picker is gone');
   assert.equal(await page.title(), 'Grelova');
   assert.equal(await page.textContent('#about-title'), 'Grelova');
+  assert.equal(await page.evaluate(() => typeof MN.tuner), 'undefined', 'the hidden tuner is initialized lazily');
   await page.screenshot({ path: path.join(SHOTS, 'desktop-metronome-start.png') });
   await page.click('[data-view-btn="tuner"]');
   assert.equal(await page.evaluate(() => document.body.dataset.view), 'tuner');
+  assert.equal(await page.evaluate(() => typeof MN.tuner), 'object', 'opening the tuner initializes it');
   assert.ok(await page.isVisible('#gauge'));
   await page.click('.brand-btn');
   assert.equal(await page.evaluate(() => document.body.dataset.view), 'metronome', 'the logo returns to the metronome');
   await page.goto(ORIGIN + BASE + '#tuner', { waitUntil: 'networkidle' });
   assert.equal(await page.evaluate(() => document.body.dataset.view), 'tuner', 'the tuner deep link still works');
+  assert.equal(await page.evaluate(() => typeof MN.tuner), 'object', 'the tuner deep link initializes the tuner');
   await page.screenshot({ path: path.join(SHOTS, 'desktop-tuner.png') });
   await done();
 });

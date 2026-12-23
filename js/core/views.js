@@ -8,6 +8,7 @@
   const VIEWS = ['tuner', 'metronome'];
   const fromHash = () => location.hash.slice(1);
   let current = null;
+  let beforeShow = null;
 
   function show(view, opts = {}) {
     if (!VIEWS.includes(view)) view = 'metronome';
@@ -20,10 +21,12 @@
     document.body.dataset.view = view;
     if (fromHash() !== view && history.replaceState) history.replaceState(null, '', location.pathname + location.search + '#' + view);
     if (opts.scroll !== false) root.scrollTo(0, 0);
+    if (beforeShow) beforeShow(view);
     root.dispatchEvent(new CustomEvent('mn:view', { detail: { view } }));
   }
 
-  function init() {
+  function init(opts = {}) {
+    beforeShow = opts.beforeShow || null;
     for (const b of document.querySelectorAll('[data-view-btn]')) {
       b.addEventListener('click', (e) => {
         if (e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1) return;   // let "open in new tab" work
