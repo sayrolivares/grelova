@@ -1,13 +1,17 @@
 /* metronome/engine.js — Web Audio scheduler, independent of the UI.
 
-   Timing model
+   Timing model (the musical model is in metronome/timing.js)
    ------------
-   A cursor walks through the bar in musical positions (fractions of a beat). On every
-   tick it commits only the pulses that fall inside a short look-ahead window, computing
-   each pulse's time from the tempo *at that moment*. Consequences:
-     • a tempo change is heard within ~0.12 s, never after a whole slow beat;
+   A cursor walks through the bar in musical positions, measured in quarter notes. On every
+   tick it commits only the pulses that fall inside a short look-ahead window. A pulse's
+   time is never built by adding up intervals: it is
+       anchor.time + (position − anchor.position) × seconds per quarter note,
+   one multiplication from an anchor that moves only when the tempo (BPM or tempo note)
+   changes. So nothing drifts however long it runs, and:
+     • a tempo change takes effect from the current moment, heard within ~0.12 s;
      • pulses are always in order, so tempo changes can't overlap or skip clicks;
-     • beats, subdivisions and polyrhythm share one grid, and one silent-bar decision.
+     • beats, subdivisions and polyrhythm share one grid, and one silent-bar decision;
+     • a meter or grouping change lets the beat in progress finish, then follows the new bar.
 
    Ticks come from a Web Worker clock (not throttled when the window loses focus) with a
    main-thread interval as a backup; ticks are idempotent, so running both is harmless.
@@ -16,7 +20,7 @@
    if it stops advancing, and suspended/interrupted contexts are resumed. */
 (function (root) {
   const MN = (root.MN = root.MN || {});
-  const R = MN.rhythm;
+  const R = MN.rhythm, Tm = MN.timing;
 
   const LOOK_VISIBLE = 0.12;       // s scheduled ahead while the page is visible
   const LOOK_HIDDEN_WORKER = 0.5;  // hidden, worker clock alive
@@ -38,7 +42,6 @@
       this.segStart = null;        // ctx time the current practice segment began
       this.progStage = -1;
       this.progOffset = 0;         // practice seconds before the progression was switched on
-      this.tones = {};             // reference / generator oscillators
       this.lastWorkerTick = 0;
     }
 
@@ -200,6 +203,7 @@
       this.countInTotal = countIn === undefined ? s.countInBars : countIn;
       this.countIn = this.countInTotal;
       this.cursorTime = ctx.currentTime + 0.06; this.cursorFrac = 0;
+      this.beatPos = 0; this.anchor = null;   // quarter notes from the start; see advance()
       this.segStart = null;
       this.lastCtxTime = ctx.currentTime; this.lastWall = performance.now();
 
@@ -254,6 +258,8 @@
         if (ctx.state !== 'running') { this.nudge(); return; }
         const now = ctx.currentTime;
         if (!this.watchdog(now)) return;
+        this.checkTimer(now);
+        if (!this.running) return;
         this.checkProgressive(now);
         if (!this.running) return;
         const look = isHidden() ? (this.workerAlive() ? LOOK_HIDDEN_WORKER : LOOK_HIDDEN_TIMER) : LOOK_VISIBLE;
@@ -290,7 +296,7 @@
       const wasRunning = this.running;
       const elapsed = this.practiceElapsed();
       this.running = false; this.stopClock(); this.active = []; this.events = [];
-      const old = this.ctx; this.ctx = null; this.tones = {};
+      const old = this.ctx; this.ctx = null;
       try { old && old.close(); } catch (e) {}
       try { await this.init(); }
       catch (e) { this.recovering = false; this.emit('error', e); return; }
@@ -300,6 +306,21 @@
       if (wasRunning) await this.start({ countIn: 0 });
     }
 
+    /* Seconds per quarter note now. A tempo change (BPM or tempo note) re-anchors the grid
+       at the musical position reached at this moment, or at the last committed pulse if
+       that is later, so the rest of the beat follows the new tempo and no pulse can fall in
+       the past and be lost. */
+    spq(s, now) {
+      const spq = Tm.secondsPerQuarter(R.clamp(fin(s.bpm, 100), 20, 400), s.tempoNote), a = this.anchor;
+      if (!a) this.anchor = { time: this.cursorTime, pos: this.beatPos + this.cursorFrac * this.cur.len, spq };
+      else if (a.spq !== spq) {
+        const time = Math.max(this.cursorTime, now);
+        this.anchor = { time, pos: a.pos + (time - a.time) / a.spq, spq };
+      }
+      return spq;
+    }
+    timeAt(frac) { const a = this.anchor; return a.time + (this.beatPos + frac * this.cur.len - a.pos) * a.spq; }
+
     advance(now, horizon) {
       let guard = 0;
       while (this.running && guard++ < 1024) {
@@ -307,7 +328,8 @@
         if (!this.pulses) this.enterBeat(s);
         const p = this.pulseIdx < this.pulses.length ? this.pulses[this.pulseIdx] : null;
         const frac = p ? p.frac : 1;
-        const time = this.cursorTime + (frac - this.cursorFrac) * (60 / R.clamp(fin(s.bpm, 100), 20, 400));
+        this.spq(s, now);
+        const time = this.timeAt(frac);
         if (time >= horizon) break;
         this.cursorTime = time; this.cursorFrac = frac;
         if (!p) { this.endBeat(s); continue; }
@@ -318,8 +340,9 @@
     }
 
     enterBeat(s) {
-      const bpb = R.beatsPerBar(s.sig);
+      const beats = Tm.layout(s.sig, s.grouping), bpb = beats.length;
       if (this.beat >= bpb) this.beat = 0;
+      const { start, len, size } = beats[this.beat];
       const inCountIn = this.countIn > 0;
       if (this.beat === 0 && !inCountIn && this.segStart === null) {
         this.segStart = this.cursorTime;
@@ -327,33 +350,33 @@
       }
       const cycle = s.silent.play + s.silent.silence;
       const silent = !inCountIn && s.silent.enabled && cycle > 0 && (this.cycleBar % cycle) >= s.silent.play;
-      const accents = s.accents.length === bpb ? s.accents : R.defaultAccents(s.sig);
+      const accents = s.accents.length === bpb ? s.accents : Tm.defaultAccents(s.sig, s.grouping);
       const accent = inCountIn ? (this.beat === 0 ? 3 : 1) : fin(accents[this.beat], 1);
 
       const pulses = [{ frac: 0, kind: 'beat' }];
       if (!inCountIn) {
-        const n = s.subdivision;
-        const offs = R.subOffsets(n, s.feel);
-        for (let i = 1; i < n; i++) pulses.push({ frac: offs[i], kind: 'sub', i, level: s.subPattern[i] === undefined ? 1 : s.subPattern[i] });
-        if (s.poly.enabled && s.poly.against >= 1) {
-          const N = s.poly.against;
+        const n = Tm.pulsesIn(size, s.subdivision);
+        const offs = Tm.subOffsets(n, s.feel);
+        for (let i = 1; i < n; i++) pulses.push({ frac: offs[i], kind: 'sub', i, n, level: s.subPattern[i] === undefined ? 1 : s.subPattern[i] });
+        if (s.poly.enabled && s.poly.against >= 1) {           // evenly spaced in time across the whole bar
+          const N = s.poly.against, bar = Tm.barQuarters(s.sig);
           for (let k = 0; k < N; k++) {
-            const pos = (k * bpb) / N;
-            const b = Math.floor(pos + 1e-9);
-            if (b === this.beat) pulses.push({ frac: Math.max(0, pos - b), kind: 'poly', k, N });
+            const pos = (k * bar) / N;
+            if (pos >= start - 1e-9 && pos < start + len - 1e-9) pulses.push({ frac: Math.max(0, (pos - start) / len), kind: 'poly', k, N });
           }
         }
         pulses.sort((a, b) => a.frac - b.frac);
       }
       this.pulses = pulses; this.pulseIdx = 0;
-      this.cur = { beat: this.beat, bpb, accent, silent, inCountIn, bar: this.bar,
+      this.cur = { beat: this.beat, bpb, len, accent, silent, inCountIn, bar: this.bar,
         countInBar: inCountIn ? this.countInTotal - this.countIn + 1 : 0 };
     }
 
     endBeat(s) {
       this.pulses = null; this.cursorFrac = 0;
+      this.beatPos += this.cur.len;
       this.beat++;
-      if (this.beat >= R.beatsPerBar(s.sig)) {
+      if (this.beat >= s.grouping.length) {
         this.beat = 0;
         if (this.countIn > 0) this.countIn--;
         else { this.bar++; this.cycleBar++; this.trainerBars++; this.applyTrainer(s); }
@@ -365,15 +388,17 @@
       if (p.kind === 'beat') {
         if (!c.silent && c.accent > 0) {
           if (c.inCountIn) this.play(s.soundBeat, 'count', t, { vel: c.accent === 3 ? 0.9 : 0.6, pitch: c.accent === 3 ? 1.15 : 1 });
-          else if (c.accent === 3) this.play(s.soundAccent, 'accent', t, { vel: s.accentVolume, pitch: s.soundAccent === s.soundBeat ? 0.84 : 1 });
+          /* the higher the accent, the higher the pitch: weak at the beat voice's own pitch, medium a
+             tone above, strong a fifth above, whichever voice plays it; and louder at each step */
+          else if (c.accent === 3) this.play(s.soundAccent, 'accent', t, { vel: s.accentVolume * 1.3, pitch: R.clamp((1.5 * MN.sounds.get(s.soundBeat).f) / MN.sounds.get(s.soundAccent).f, 0.5, 2.5) });
           else if (c.accent === 2) this.play(s.soundBeat, 'beat', t, { vel: s.accentVolume * 0.85, pitch: 1.12 });
           else this.play(s.soundBeat, 'beat', t, { vel: 0.72 });
         }
         this.events.push({ type: 'beat', time: t, beat: c.beat, bar: c.bar, beats: c.bpb, accent: c.accent, silent: c.silent,
-          countIn: c.inCountIn, countInBar: c.countInBar, beatDur: 60 / s.bpm });
+          countIn: c.inCountIn, countInBar: c.countInBar, beatDur: c.len * this.anchor.spq });
       } else if (p.kind === 'sub') {
         if (!c.silent && p.level > 0) this.play(s.soundSub, 'sub', t, { vel: s.subVolume * (p.level === 2 ? 1 : 0.65), pitch: p.level === 2 ? 1.1 : 1 });
-        this.events.push({ type: 'sub', time: t, beat: c.beat, sub: p.i, level: p.level, silent: c.silent });
+        this.events.push({ type: 'sub', time: t, beat: c.beat, sub: p.i, n: p.n, level: p.level, silent: c.silent });
       } else {
         if (!c.silent) this.play(s.soundPoly, 'poly', t, { vel: s.polyVolume * (p.k === 0 ? 1 : 0.8), pitch: p.k === 0 ? 1.1 : 1 });
         this.events.push({ type: 'poly', time: t, idx: p.k, count: p.N, silent: c.silent });
@@ -386,6 +411,17 @@
       const next = R.clamp(R.trainerStep(s.bpm, tr), 20, s.maxBpm);
       if (next !== s.bpm) { this.store.set({ bpm: next }, 'engine'); this.emit('trainer', { bpm: next }); }
       else if (!this.trainerDone) { this.trainerDone = true; this.emit('trainer-done', { bpm: next }); }
+    }
+
+    /* Timer expiry belongs to the audio/worker clock, not the throttled UI interval. */
+    checkTimer(now) {
+      const s = this.store.get();
+      const total = s.timer.minutes * 60 + s.timer.seconds;
+      if (!s.timer.enabled || total <= 0 || this.segStart === null) return;
+      const elapsed = Math.max(0, this.acc + Math.max(0, now - this.segStart));
+      if (elapsed < total) return;
+      this.stop();
+      this.emit('timer-done', { time: now });
     }
 
     checkProgressive(now) {
@@ -415,34 +451,6 @@
       for (let i = due.length - 1; i >= 0; i--) if (due[i].type === 'beat') { lastBeat = due[i]; break; }
       if (lastBeat && !fresh.includes(lastBeat)) fresh.unshift(lastBeat);
       return fresh;
-    }
-
-    /* ---------------- tone generators (independent of the metronome) ---------------- */
-    async tone(name, on, freq, level = 0.13) {
-      if (on) { try { await this.init(); } catch (e) { this.emit('error', e); return false; } }
-      if (!this.ctx) return false;
-      const t = this.ctx.currentTime;
-      const cur = this.tones[name];
-      if (on) {
-        if (!cur) {
-          const o = this.ctx.createOscillator(); o.type = 'sine';
-          const g = this.ctx.createGain(); g.gain.value = 0;
-          o.frequency.value = freq;
-          o.connect(g).connect(this.master);
-          o.start(t);
-          g.gain.setTargetAtTime(level, t, 0.03);
-          this.tones[name] = { o, g };
-        } else this.setToneFrequency(name, freq);
-      } else if (cur) {
-        delete this.tones[name];
-        cur.g.gain.setTargetAtTime(0, t, 0.03);
-        cur.o.stop(t + 0.3);
-      }
-      return true;
-    }
-    setToneFrequency(name, freq) {
-      const cur = this.tones[name];
-      if (cur && this.ctx && Number.isFinite(freq)) cur.o.frequency.setTargetAtTime(freq, this.ctx.currentTime, 0.01);
     }
   }
 

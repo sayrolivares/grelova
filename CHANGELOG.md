@@ -1,5 +1,51 @@
 # Changelog
 
+## 3.2.1
+
+### Startup and metronome
+- Removed the initial tool picker. The app now opens directly on the metronome, the logo returns there, and the `#tuner` and `#metronome` deep links still work. The first-visit audio prompt is skipped so Play is the first audio gesture.
+- Removed **Tuning reference** and **Frequency generator** from the metronome's **Tools** panel. The tuner keeps its own reference-tone controls.
+- Added play/pause, a remaining-time counter and Reset to **Practice timer**. Reset or switching the timer off stops the metronome and restores the configured duration; expiry uses the audio clock, including when the tab is in the background.
+- Fixed progressive-practice BPM and minute inputs losing focus after the first step, so repeated up/down changes stay fluid.
+- Renamed **Sound → Levels** to **Volume level**.
+
+### Hosting
+- Kept the static site ready for GitHub Pages with relative paths, `.nojekyll`, the custom-domain `CNAME` and a self-contained `404.html`.
+
+### Tests
+- Added browser and engine regressions for startup, removed tools, timer expiry/reset/off behavior, and repeated progressive-practice input changes.
+
+## 3.2.0
+
+The metronome now follows musical time rather than assuming the beat is whatever the time signature's bottom number says. See `docs/METRONOME-TIMING.md`.
+
+### Tempo
+- **Tempo note:** choose what BPM counts, from a whole note to a thirty-second, dotted values included. The display reads "♩. = 60", never BPM alone. Notes are drawn by the app itself, so they look right on every computer, with or without a music font.
+- Under it, the length of a beat and of a bar in seconds.
+- Changing the time signature never changes the tempo. The tempo note a meter is usually counted in (♩. for 6/8) is offered with *Use* and *Keep*, and never applied by itself.
+- The Italian tempo marking describes the beat you feel; tap tempo taps beats and works out the BPM for the tempo note.
+- In Simple mode the Beats, Tempo note and Count-in settings are hidden; they keep working as set in Advanced.
+
+### Meter
+- **Beats:** how the bar is felt, one click each. 6/8 as two dotted beats, six eighths, three quarters or one bar-long beat; 7/8 as 2+2+3, 2+3+2 or 3+2+2; or your own grouping such as 3+3+2 (Advanced).
+- 7/8 added to the time signature buttons. The beats sit where they fall in time on the ring and the row, so a long beat looks long.
+- The *Pulses / Dotted beats* switch is replaced by Beats.
+
+### Subdivisions and accents
+- Subdivisions divide each beat, whatever note it is: the meter's own pulses (three eighths in a ♩. beat), or 2 to 8 equal pulses: duplets, triplets, quadruplets, quintuplets, sextuplets, septuplets and octuplets. Each button names the resulting note for the current beat.
+- The accent levels are strong, medium, weak and silent, and they now sound in that order: the strong beat is the highest and loudest (a fifth above the weak beat), the medium beat a tone above the weak one. Before, the default strong beat used the lower warm woodblock, so the medium beat sounded highest. Accents now use the beat's own voice by default; a different accent voice is tuned to sit above the others.
+
+### Timing engine
+- Every click is placed by one multiplication from an anchor that moves only when the tempo changes, so nothing accumulates: an hour of 7/8 with quintuplets ends exactly on the grid.
+- A tempo change takes effect from the current moment. Before, speeding up late in a slow beat could drop the next click.
+- Fixed: the 6/8 dotted beat was labelled ♪. (a dotted eighth) instead of ♩. (a dotted quarter).
+
+### Kept as they were
+- Setups saved before 3.2 (settings and presets) are read in the old way and sound exactly as before.
+
+### Tests
+- New timing tests and scheduler tests for every case, and browser tests that check the audio output itself: the engine is rendered offline and recorded live, and the clicks are measured in the waveform.
+
 ## 3.1.0
 
 The app is now called **Grelova**: in the header, the page and tab titles, the home-screen name, About, the privacy page, the 404 page, the docs and the package name. The logo, the tools and everything you have saved in the browser stay as they were.

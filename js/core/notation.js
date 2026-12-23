@@ -78,16 +78,6 @@
     fr: (s, pl) => s + (pl ? ' pointées' : ' pointée'),    // as is every French one
     es: (s) => s + ' con puntillo',
   };
-  /* Subdivision buttons, with a quarter-note beat: [button label, phrase used in sentences]. */
-  const SUBS = {
-    us: { 1: ['Quarters', 'quarter notes'], 2: ['Eighths', 'eighth notes'], 3: ['Triplets', 'eighth-note triplets'], 4: ['Sixteenths', 'sixteenth notes'], 6: ['Sextuplets', 'sixteenth-note sextuplets'], 8: ['Thirty-seconds', 'thirty-second notes'] },
-    uk: { 1: ['Crotchets', 'crotchets'], 2: ['Quavers', 'quavers'], 3: ['Triplets', 'quaver triplets'], 4: ['Semiquavers', 'semiquavers'], 6: ['Sextuplets', 'semiquaver sextuplets'], 8: ['Demisemiquavers', 'demisemiquavers'] },
-    de: { 1: ['Viertel', 'Viertelnoten'], 2: ['Achtel', 'Achtelnoten'], 3: ['Triolen', 'Achteltriolen'], 4: ['Sechzehntel', 'Sechzehntelnoten'], 6: ['Sextolen', 'Sechzehntelsextolen'], 8: ['Zweiunddreißigstel', 'Zweiunddreißigstelnoten'] },
-    nl: { 1: ['Kwarten', 'kwartnoten'], 2: ['Achtsten', 'achtste noten'], 3: ['Triolen', 'triolen van achtste noten'], 4: ['Zestienden', 'zestiende noten'], 6: ['Sextolen', 'sextolen van zestiende noten'], 8: ['Tweeëndertigsten', 'tweeëndertigste noten'] },
-    it: { 1: ['Semiminime', 'semiminime'], 2: ['Crome', 'crome'], 3: ['Terzine', 'terzine di crome'], 4: ['Semicrome', 'semicrome'], 6: ['Sestine', 'sestine di semicrome'], 8: ['Biscrome', 'biscrome'] },
-    fr: { 1: ['Noires', 'noires'], 2: ['Croches', 'croches'], 3: ['Triolets', 'triolets de croches'], 4: ['Doubles croches', 'doubles croches'], 6: ['Sextolets', 'sextolets de doubles croches'], 8: ['Triples croches', 'triples croches'] },
-    es: { 1: ['Negras', 'negras'], 2: ['Corcheas', 'corcheas'], 3: ['Tresillos', 'tresillos de corcheas'], 4: ['Semicorcheas', 'semicorcheas'], 6: ['Seisillos', 'seisillos de semicorcheas'], 8: ['Fusas', 'fusas'] },
-  };
   /* The indefinite article for a value name in each language. Every value name in the
      Romance languages and German is feminine, so one article is enough. */
   const ARTICLE = {
@@ -198,8 +188,6 @@
 
   /* ---- note values ---- */
   const cap = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
-  /* Lower-case a label for use mid-sentence; German nouns keep their capital. */
-  const lower = (s, sysId) => (sysId === 'de' ? s : s.toLowerCase());
   function valueIn(sysId, den, o = {}) {
     const table = VALUES[sysId] || VALUES.us;
     const pair = table[den] || table[4];
@@ -216,18 +204,6 @@
   }
   /* With the indefinite article of the interface language: "a quarter note", "una negra". */
   function a(phrase) { return (ARTICLE[lang.slice(0, 2)] || ARTICLE.en)(phrase); }
-  /* Subdivision button: [label, second line (the system's word) or ''] */
-  function subLabel(n) {
-    const main = (SUBS[ownSys().values][n] || SUBS.us[1])[0], other = (SUBS[curSys().values][n] || SUBS.us[1])[0];
-    return [main, sameName(other, main) ? '' : lower(other, curSys().values)];
-  }
-  /* One line, e.g. for the practice log: "sixteenths (semiquavers)" */
-  function subName(n) { const [m, o] = subLabel(n), lm = lower(m, ownSys().values); return o ? `${lm} (${o})` : lm; }
-  /* In a sentence: "sixteenth notes", "semicorcheas (Sechzehntelnoten)" */
-  function subLong(n) {
-    const main = (SUBS[ownSys().values][n] || SUBS.us[1])[1], other = (SUBS[curSys().values][n] || SUBS.us[1])[1];
-    return sameName(other, main) ? main : `${main} (${other})`;
-  }
 
   /* ---- languages from the browser ---- */
   function detect(langs) {
@@ -266,10 +242,10 @@
   }
 
   MN.notation = {
-    LANGS, LANG_IDS, SYSTEMS, SYSTEM_IDS, PITCH, VALUES, SUBS,
+    LANGS, LANG_IDS, SYSTEMS, SYSTEM_IDS, PITCH, VALUES,
     configure, detect, resolvePrefs, langInfo, systemSample,
     display, pitchClass, pitchNames, parseNote,
-    note, a, subLabel, subName, subLong,
+    note, a,
     get lang() { return lang; },
     get choice() { return choice; },
     get system() { return curSys().id; },

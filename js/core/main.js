@@ -1,5 +1,5 @@
-/* core/main.js — wiring: the metronome, the tuner, then the switch between them (the tuner
-   opens first). Switching tools stops the one being left (js/metronome/ui.js, js/tuner/ui.js). */
+/* core/main.js — wiring: the metronome, the tuner, then the switch between them (the
+   metronome opens first). Switching tools stops the one being left (js/metronome/ui.js, js/tuner/ui.js). */
 (function () {
   MN.i18n.start();                      // translate the page from here on (js/core/i18n.js)
   const store = new MN.Store();

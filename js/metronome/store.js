@@ -2,15 +2,15 @@
    shared settings store (js/core/settings.js). */
 (function (root) {
   const MN = (root.MN = root.MN || {});
-  const R = MN.rhythm;
+  const R = MN.rhythm, Tm = MN.timing;
   const KEY = 'metronome.v1';
 
   const DEFAULTS = {
-    bpm: 100, maxBpm: 300,
-    sig: { num: 4, den: 4, compound: true },
+    bpm: 100, maxBpm: 300, tempoNote: 'q',      // BPM counts this note value (timing.js)
+    sig: { num: 4, den: 4 }, grouping: [1, 1, 1, 1],
     accents: [3, 1, 2, 1],
     subdivision: 1, subPattern: [1], feel: 'straight',
-    soundAccent: 'warm-wood', soundBeat: 'soft-wood', soundSub: 'soft-click', soundPoly: 'marimba',
+    soundAccent: 'soft-wood', soundBeat: 'soft-wood', soundSub: 'soft-click', soundPoly: 'marimba',
     masterVolume: 1.0, accentVolume: 1.0, subVolume: 0.6, polyVolume: 0.7, room: 0, muted: false,
     panBeat: 0, panSub: 0, panPoly: 0,
     countInBars: 0,
@@ -21,7 +21,6 @@
     timer: { enabled: false, minutes: 5, seconds: 0, notify: true },
     visual: 'full', beatView: 'circle', pendulum: false,
     theme: 'dark', palette: 'umber', lang: 'en', notation: 'auto', mode: 'simple', panel: 'rhythm', help: true,
-    refFreq: 440,
     sessionName: '',
     /* accessibility and layout (Settings) */
     textScale: 1, stand: false, standScale: 1.4, cvd: false, leftHanded: false,
@@ -35,6 +34,7 @@
   /* Merge saved settings over defaults one level deep, rejecting values of the wrong
      type, so a settings file from an older version can never feed NaN into the audio. */
   function sanitize(saved) {
+    saved = Tm.migrate(saved);
     const out = {};
     for (const k of Object.keys(DEFAULTS)) {
       const d = DEFAULTS[k], v = saved ? saved[k] : undefined;
@@ -63,8 +63,11 @@
     out.masterVolume = R.clamp(out.masterVolume, 0, 2);     // 0–200 %
     if (MN.themes) { out.textScale = MN.themes.clampTo(out.textScale, MN.themes.A11Y.textScale); out.standScale = MN.themes.clampTo(out.standScale, MN.themes.A11Y.standScale); }
     out.bpm = R.clamp(Math.round(out.bpm), 20, out.maxBpm);
-    if (![1, 2, 3, 4, 6, 8].includes(out.subdivision)) out.subdivision = 1;
-    if (out.accents.length !== R.beatsPerBar(out.sig)) out.accents = R.defaultAccents(out.sig);
+    if (!Tm.SUBDIVISIONS.includes(out.subdivision)) out.subdivision = 1;
+    if (!Tm.NOTE[out.tempoNote]) out.tempoNote = 'q';
+    out.sig = { num: R.clamp(Math.round(out.sig.num) || 4, 1, 32), den: [1, 2, 4, 8, 16, 32].includes(out.sig.den) ? out.sig.den : 4 };
+    if (!Tm.validGrouping(out.grouping, out.sig.num)) out.grouping = Tm.defaultGrouping(out.sig);
+    if (out.accents.length !== out.grouping.length) out.accents = Tm.defaultAccents(out.sig, out.grouping);
     return out;
   }
 
@@ -79,11 +82,22 @@
       this.accentPatterns = load('accentPatterns', []);
     }
     setBpm(v, source) { this.set({ bpm: R.clamp(Math.round(v), 20, this.state.maxBpm) }, source); }
+    /* A new meter brings its conventional grouping and accents and keeps the tempo exactly as
+       it was, BPM and tempo note. Returns the tempo note the meter is usually counted in when
+       it differs from the current one, for the interface to offer, or null. */
+    setMeter(sig) {
+      const s = this.state;
+      if (sig.num === s.sig.num && sig.den === s.sig.den) return null;
+      this.setGrouping(Tm.defaultGrouping(sig), { num: sig.num, den: sig.den });
+      const rec = Tm.suggestedTempoNote(sig);
+      return rec !== this.state.tempoNote ? rec : null;
+    }
+    setGrouping(grouping, sig = this.state.sig) { this.set({ sig, grouping, accents: Tm.defaultAccents(sig, grouping) }); }
 
     /* ---- presets ---- */
     presetFromState(name) {
       const s = this.state;
-      const pick = ['bpm', 'sig', 'accents', 'subdivision', 'subPattern', 'feel', 'soundAccent', 'soundBeat', 'soundSub', 'soundPoly',
+      const pick = ['bpm', 'tempoNote', 'sig', 'grouping', 'accents', 'subdivision', 'subPattern', 'feel', 'soundAccent', 'soundBeat', 'soundSub', 'soundPoly',
         'masterVolume', 'accentVolume', 'subVolume', 'polyVolume', 'room', 'panBeat', 'panSub', 'panPoly', 'countInBars',
         'silent', 'trainer', 'progressive', 'poly', 'timer'];
       const data = {};
@@ -101,9 +115,10 @@
     }
     loadPreset(id) {
       const p = this.presets.find((x) => x.id === id); if (!p) return;
-      const clean = sanitize(Object.assign({}, this.state, JSON.parse(JSON.stringify(p.data))));
+      const data = Tm.migrate(JSON.parse(JSON.stringify(p.data)));   // presets saved before 3.2 have no tempo note
+      const clean = sanitize(Object.assign({}, this.state, data));
       const patch = { sessionName: p.name };
-      for (const k of Object.keys(p.data)) patch[k] = clean[k];
+      for (const k of Object.keys(data)) patch[k] = clean[k];
       this.set(patch, 'preset');
     }
     duplicatePreset(id) {

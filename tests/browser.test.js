@@ -20,7 +20,7 @@ try { pw = require(process.env.PLAYWRIGHT_MODULE || 'playwright'); }
 catch (e) { console.error('Playwright is needed for the browser tests: npm i -D playwright && npx playwright install chromium'); process.exit(1); }
 
 const ROOT = path.join(__dirname, '..');
-const BASE = '/professional-metronome/';
+const BASE = '/grelova/';
 const SHOTS = path.join(__dirname, 'screenshots');
 const FIX = fs.mkdtempSync(path.join(os.tmpdir(), 'tuner-audio-'));
 process.argv[2] = FIX; require('./make-audio.js');
@@ -79,27 +79,38 @@ const read = (page) => page.evaluate(() => ({
 }));
 const listen = async (page, ms = 2500) => { await page.click('#micBtn'); await page.waitForTimeout(ms); return read(page); };
 
-t('first visit asks which tool to use and remembers the choice; the logo goes back', async () => {
+t('opens directly on the metronome; deep links and the logo still work', async () => {
   const { page, done } = await open({ viewport: { width: 1280, height: 860 }, mobile: false, hash: '' });
-  assert.equal(await page.evaluate(() => document.body.dataset.view), 'home');
-  assert.ok(!(await page.isVisible('#view-tuner')) && !(await page.isVisible('#view-metronome')));
+  assert.equal(await page.evaluate(() => document.body.dataset.view), 'metronome');
+  assert.ok(await page.isVisible('#view-metronome'));
+  assert.ok(!(await page.isVisible('#view-tuner')));
+  assert.equal(await page.$('#view-home'), null, 'the tool picker is gone');
   assert.equal(await page.title(), 'Grelova');
   assert.equal(await page.textContent('#about-title'), 'Grelova');
-  await page.screenshot({ path: path.join(SHOTS, 'desktop-home.png') });
-  await page.click('.home-pick[data-view-btn="metronome"]');
-  assert.equal(await page.evaluate(() => document.body.dataset.view), 'metronome');
-  await page.goto(ORIGIN + BASE, { waitUntil: 'networkidle' });
-  assert.equal(await page.evaluate(() => document.body.dataset.view), 'metronome', 'the choice is remembered');
-  if (await page.isVisible('#gate')) await page.click('#gateBtn');
-  await page.click('.brand-btn');
-  assert.equal(await page.evaluate(() => document.body.dataset.view), 'home');
-  await page.click('.home-pick[data-view-btn="tuner"]');
-  await page.goto(ORIGIN + BASE, { waitUntil: 'networkidle' });
-  assert.equal(await page.evaluate(() => document.body.dataset.view), 'tuner', 'a new choice replaces the old one');
+  await page.screenshot({ path: path.join(SHOTS, 'desktop-metronome-start.png') });
+  await page.click('[data-view-btn="tuner"]');
+  assert.equal(await page.evaluate(() => document.body.dataset.view), 'tuner');
   assert.ok(await page.isVisible('#gauge'));
+  await page.click('.brand-btn');
+  assert.equal(await page.evaluate(() => document.body.dataset.view), 'metronome', 'the logo returns to the metronome');
+  await page.goto(ORIGIN + BASE + '#tuner', { waitUntil: 'networkidle' });
+  assert.equal(await page.evaluate(() => document.body.dataset.view), 'tuner', 'the tuner deep link still works');
   await page.screenshot({ path: path.join(SHOTS, 'desktop-tuner.png') });
   await done();
 });
+t('metronome tools keep tuner-only cards out and use the volume label', async () => {
+  const { page, done } = await open({ viewport: { width: 1280, height: 860 }, mobile: false, hash: '#metronome',
+    init: () => localStorage.setItem('metronome.v1.settings', JSON.stringify({ lang: 'en', help: false, mode: 'advanced', panel: 'tools' })) });
+  assert.equal(await page.$('#refSw'), null);
+  assert.equal(await page.$('#genSw'), null);
+  assert.equal(await page.$('#refFreq'), null);
+  assert.equal(await page.$('#genSlider'), null);
+  assert.equal(await page.locator('#markingTable').evaluate((el) => el.closest('.card').querySelector('h3').textContent), 'Tempo markings');
+  await page.evaluate(() => metronome.store.set({ panel: 'sound' }));
+  assert.equal(await page.locator('#levels').evaluate((el) => el.closest('.card').querySelector('h3').textContent), 'Volume level');
+  await done();
+});
+
 t('desktop: the whole window, tool in the middle, tools on the left and settings on the right, each column scrolling on its own', async () => {
   for (const [w, h] of [[1280, 720], [1440, 900], [1920, 1080]]) {
     for (const mode of ['simple', 'advanced']) {
@@ -279,6 +290,65 @@ t('feedback, About (version) and privacy are one tap away', async () => {
   assert.match(await page.textContent('#privacy-dlg'), /never recorded, stored or sent/);
   await done();
 });
+t('practice timer has a synchronized play/pause button and countdown', async () => {
+  const { page, done } = await open({ viewport: { width: 1280, height: 860 }, mobile: false, hash: '#metronome',
+    init: () => {
+      localStorage.setItem('metronome.v1.settings', JSON.stringify({ lang: 'en', help: false, mode: 'advanced', panel: 'practice', timer: { enabled: false, minutes: 0, seconds: 5, notify: false } }));
+      localStorage.setItem('metronome.v1.audioOk', '1');
+    } });
+  assert.equal(await page.textContent('#timerCounter'), '00:05');
+  await page.click('#timerPlay');
+  await page.waitForFunction(() => metronome.engine.running, null, { timeout: 3000 });
+  assert.equal(await page.evaluate(() => metronome.store.get().timer.enabled), true);
+  assert.equal(await page.getAttribute('#timerPlay', 'aria-label'), 'Pause');
+  await page.waitForTimeout(1100);
+  assert.notEqual(await page.textContent('#timerCounter'), '00:05');
+  await page.click('#timerPlay');
+  await page.waitForFunction(() => !metronome.engine.running, null, { timeout: 3000 });
+  const paused = await page.textContent('#timerCounter');
+  await page.waitForTimeout(300);
+  assert.equal(await page.textContent('#timerCounter'), paused, 'pause preserves the remaining time');
+  await page.click('#timerPlay');
+  await page.waitForFunction(() => metronome.engine.running, null, { timeout: 3000 });
+  await page.click('#timerReset');
+  await page.waitForFunction(() => !metronome.engine.running, null, { timeout: 3000 });
+  assert.equal(await page.textContent('#timerCounter'), '00:05', 'reset restores the full countdown');
+  assert.equal(await page.evaluate(() => metronome.engine.practiceElapsed()), 0, 'reset clears the run');
+  await page.waitForTimeout(300);
+  assert.equal(await page.textContent('#timerCounter'), '00:05', 'reset stays paused at the configured time');
+  await page.click('#timerPlay');
+  await page.waitForFunction(() => metronome.engine.running, null, { timeout: 3000 });
+  await page.waitForTimeout(1100);
+  assert.notEqual(await page.textContent('#timerCounter'), '00:05', 'play starts a fresh countdown');
+  await page.click('[data-toggle="timer"]');
+  await page.waitForFunction(() => !metronome.engine.running, null, { timeout: 3000 });
+  assert.equal(await page.evaluate(() => metronome.store.get().timer.enabled), false);
+  assert.equal(await page.textContent('#timerCounter'), '00:05', 'switching off restores the configured time');
+  await page.waitForTimeout(300);
+  assert.equal(await page.textContent('#timerCounter'), '00:05', 'switching off stays paused');
+  await done();
+});
+
+t('progressive BPM and minute inputs keep stepping without losing focus', async () => {
+  const { page, done } = await open({ viewport: { width: 1280, height: 860 }, mobile: false, hash: '#metronome',
+    init: () => localStorage.setItem('metronome.v1.settings', JSON.stringify({ lang: 'en', help: false, mode: 'advanced', panel: 'practice', progressive: { enabled: true, stages: [{ bpm: 60, seconds: 120 }, { bpm: 65, seconds: 120 }] } })) });
+  const stage = page.locator('#stages .stage').first();
+  const bpm = stage.locator('input').nth(0), mins = stage.locator('input').nth(1);
+  const spin = async (input, up) => {
+    const box = await input.boundingBox();
+    await page.mouse.click(box.x + box.width - 15, box.y + (up ? 10 : box.height - 10));
+  };
+  for (let i = 0; i < 3; i++) await spin(bpm, true);
+  assert.equal(await bpm.inputValue(), '63');
+  assert.equal(await page.evaluate(() => metronome.store.get().progressive.stages[0].bpm), 63);
+  assert.equal(await bpm.evaluate((el) => document.activeElement === el), true, 'BPM input keeps focus');
+  for (let i = 0; i < 3; i++) await spin(mins, true);
+  assert.equal(await mins.inputValue(), '2.75');
+  assert.equal(await page.evaluate(() => metronome.store.get().progressive.stages[0].seconds), 165);
+  assert.equal(await mins.evaluate((el) => document.activeElement === el), true, 'minutes input keeps focus');
+  await done();
+});
+
 t('metronome still works: plays, keys, deep link', async () => {
   const { page, done } = await open({ viewport: { width: 1280, height: 860 }, mobile: false, hash: '#metronome' });
   assert.equal(await page.evaluate(() => document.body.dataset.view), 'metronome');
@@ -454,6 +524,160 @@ t('custom tuning: the create button starts from the instrument, strings move by 
   await done();
 });
 
+/* ---- the audio itself ----
+   The real engine, voices, limiter and clipper rendered into an OfflineAudioContext: every
+   sample the speakers would get. Clicks are found in the waveform (first sample over 2 % of
+   the peak after 60 ms of quiet), with their peak level. `changes` are made between
+   scheduling steps, as a player would make them while it runs. */
+async function renderClicks(page, cfg, seconds, changes = []) {
+  return page.evaluate(async ({ cfg, seconds, changes }) => {
+    const SR = 48000;
+    const store = new MN.Store();
+    store.set(Object.assign({ countInBars: 0, room: 0, subdivision: 1, subPattern: [1], feel: 'straight', muted: false, masterVolume: 1,
+      silent: { enabled: false, play: 1, silence: 1 }, poly: { enabled: false, against: 3 }, trainer: { enabled: false, start: 60, step: 2, every: 4, target: 100 },
+      progressive: { enabled: false, stages: [] } }, cfg));
+    const Real = window.AudioContext;
+    window.AudioContext = function () { return new OfflineAudioContext(2, Math.ceil(SR * seconds), SR); };
+    const e = new MN.Engine(store); e.startClock = e.stopClock = () => {};
+    try { await e.start(); } finally { window.AudioContext = Real; }
+    const t0 = e.cursorTime;
+    let at = 0;
+    for (const c of changes) { e.advance(at, t0 + c.at); at = t0 + c.at; if (c.meter) store.setMeter(c.meter); if (c.set) store.set(c.set); }
+    e.advance(at, seconds - 0.3);
+    const buf = await e.ctx.startRendering();
+    const L = buf.getChannelData(0), R = buf.getChannelData(1), amp = (i) => Math.max(Math.abs(L[i]), Math.abs(R[i]));
+    let peak = 0; for (let i = 0; i < L.length; i++) peak = Math.max(peak, amp(i));
+    const out = []; let last = -1e9;
+    for (let i = 0; i < L.length; i++) {
+      const a = amp(i);
+      if (a > 0.02 * peak && i - last > 0.06 * SR) {
+        let p = 0; for (let j = i; j < Math.min(L.length, i + 0.03 * SR); j++) p = Math.max(p, amp(j));
+        /* spectral centre of the first 1024 samples (Hann window, 47 Hz bins up to 9 kHz): how high it sounds */
+        let num = 0, den = 0;
+        for (let k = 1; k < 192; k++) {
+          let re = 0, im = 0;
+          for (let j = 0; j < 1024 && i + j < L.length; j++) { const w = L[i + j] * (0.5 - 0.5 * Math.cos((2 * Math.PI * j) / 1023)), ph = (2 * Math.PI * k * j) / 1024; re += w * Math.cos(ph); im -= w * Math.sin(ph); }
+          const m = Math.hypot(re, im); num += m * k * (SR / 1024); den += m;
+        }
+        out.push({ t: i / SR - t0, peak: p, hz: num / den });
+      }
+      if (a > 0.02 * peak) last = i;
+    }
+    return { clicks: out, clipped: peak >= 1 };
+  }, { cfg, seconds, changes });
+}
+/* Clicks at least this loud are beats; quieter ones are subdivision pulses. */
+const beatsOf = (clicks) => { const top = Math.max(...clicks.map((c) => c.peak)); return clicks.filter((c) => c.peak > 0.35 * top); };
+const gaps = (xs) => xs.slice(1).map((x, i) => x.t - xs[i].t);
+const near = (got, want, what, tol = 0.0005) => got.forEach((g, i) => assert.ok(Math.abs(g - want) < tol, `${what} ${i}: ${(g * 1000).toFixed(2)} ms, want ${(want * 1000).toFixed(2)} ms`));
+/* The first beat of each bar: the strong accent, which is the highest-pitched beat. Live captures
+   have no pitch, and there the loudest beats are taken. */
+const downs = (clicks) => {
+  const beats = beatsOf(clicks), k = beats[0].hz ? 'hz' : 'peak', top = Math.max(...beats.map((c) => c[k]));
+  return beats.filter((c) => c[k] > (k === 'hz' ? 0.92 : 0.85) * top);
+};
+
+t('audio A–E: the rendered clicks have the musical intervals, counts and accents', async () => {
+  const { page, done } = await open({ hash: '#metronome' });
+  const cases = [
+    ['A 4/4 ♩=60', { bpm: 60, tempoNote: 'q', sig: { num: 4, den: 4 }, grouping: [1, 1, 1, 1], accents: [3, 1, 2, 1] }, 9.5, { beat: 1, per: 4, bar: 4 }],
+    ['B 6/8 ♩.=60', { bpm: 60, tempoNote: 'dq', sig: { num: 6, den: 8 }, grouping: [3, 3], accents: [3, 2], subdivision: 0, subPattern: [1, 1, 1] }, 5.5, { beat: 1, per: 2, bar: 2, all: 1 / 3 }],
+    ['C 6/8 ♪=60 in six', { bpm: 60, tempoNote: 'e', sig: { num: 6, den: 8 }, grouping: [1, 1, 1, 1, 1, 1], accents: [3, 1, 1, 2, 1, 1] }, 13.5, { beat: 1, per: 6, bar: 6 }],
+    ['D 12/8 ♩.=60', { bpm: 60, tempoNote: 'dq', sig: { num: 12, den: 8 }, grouping: [3, 3, 3, 3], accents: [3, 1, 2, 1], subdivision: 3, subPattern: [1, 1, 1] }, 9.5, { beat: 1, per: 4, bar: 4, all: 1 / 3 }],
+    ['E 12/8 ♩=60', { bpm: 60, tempoNote: 'q', sig: { num: 12, den: 8 }, grouping: [3, 3, 3, 3], accents: [3, 1, 2, 1], subdivision: 0, subPattern: [1, 1, 1] }, 13.5, { beat: 1.5, per: 4, bar: 6, all: 0.5 }],
+  ];
+  for (const [name, cfg, secs, want] of cases) {
+    const { clicks, clipped } = await renderClicks(page, cfg, secs);
+    assert.ok(!clipped, name + ': no clipping');
+    const beats = beatsOf(clicks), bars = downs(clicks);
+    near(gaps(beats), want.beat, `${name} beat`);
+    near(gaps(bars), want.bar, `${name} bar`);
+    assert.ok(bars.length >= 2, `${name}: at least two bars`);
+    for (let b = 0; b + 1 < bars.length; b++) assert.equal(beats.filter((x) => x.t >= bars[b].t - 1e-3 && x.t < bars[b + 1].t - 1e-3).length, want.per, `${name}: beats in bar ${b + 1}`);
+    if (want.all) near(gaps(clicks), want.all, `${name} pulse`, 0.001);   // beat and pulse voices rise differently: ±1 ms at the threshold
+    const lag = clicks[0].t;                                  // the limiter's look-ahead: the same for every click
+    assert.ok(lag >= 0 && lag < 0.015, `${name}: output lag ${(lag * 1000).toFixed(1)} ms`);
+  }
+  /* accents are heard: in 4/4 the strong, medium and weak beats peak in that order, subdivisions below */
+  const { clicks } = await renderClicks(page, { bpm: 120, tempoNote: 'q', sig: { num: 4, den: 4 }, grouping: [1, 1, 1, 1], accents: [3, 1, 2, 1], subdivision: 2, subPattern: [1, 1] }, 4.5);
+  const bar = clicks.slice(8, 16).map((c) => c.peak);       // the second bar: beat, &, beat, &…
+  assert.ok(bar[0] > bar[4] && bar[4] > bar[2] && Math.abs(bar[2] - bar[6]) < 0.02 && bar[2] > Math.max(bar[1], bar[3], bar[5], bar[7]), `levels ${bar.map((x) => x.toFixed(2))}`);
+  /* and they rise in pitch: strong above medium above weak, with the default voice and with the
+     warm accent / soft beat pair that earlier versions saved as the default */
+  for (const voices of [{}, { soundAccent: 'warm-wood', soundBeat: 'soft-wood' }]) {
+    const { clicks: c } = await renderClicks(page, Object.assign({ bpm: 120, tempoNote: 'q', sig: { num: 4, den: 4 }, grouping: [1, 1, 1, 1], accents: [3, 1, 2, 1] }, voices), 4.5);
+    const [strong, weak, medium] = c.slice(4, 7).map((x) => x.hz);   // the second bar
+    assert.ok(strong > medium * 1.1 && medium > weak * 1.05, `${voices.soundAccent || 'default'}: strong ${strong.toFixed(0)} Hz, medium ${medium.toFixed(0)} Hz, weak ${weak.toFixed(0)} Hz`);
+  }
+  await done();
+});
+
+t('audio F–G: meter and tempo-note changes while playing, heard in the output', async () => {
+  const { page, done } = await open({ hash: '#metronome' });
+  /* F: 4/4 ♩ = 60, switched to 6/8 in the second bar: ♩ stays 60, so the 6/8 bar lasts 3 s */
+  let { clicks } = await renderClicks(page, { bpm: 60, tempoNote: 'q', sig: { num: 4, den: 4 }, grouping: [1, 1, 1, 1], accents: [3, 1, 2, 1] }, 15.5, [{ at: 4.5, meter: { num: 6, den: 8 } }]);
+  const late = clicks.filter((c) => c.t > 7.5);
+  near(gaps(late), 1.5, 'F dotted-quarter beat');
+  near(gaps(downs(clicks).filter((c) => c.t > 7.5)), 3, 'F 6/8 bar');
+  assert.ok(gaps(clicks).every((g) => g > 0.99), 'F: no squeezed or doubled click at the change');
+  assert.equal(await page.evaluate(() => metronome.store.get().tempoNote), 'q');
+  /* G: 4/4 ♩ = 60, tempo note changed to ♩. at 2.5 s: BPM 60 counts dotted quarters, ♩ = 2/3 s */
+  ({ clicks } = await renderClicks(page, { bpm: 60, tempoNote: 'q', sig: { num: 4, den: 4 }, grouping: [1, 1, 1, 1], accents: [3, 1, 2, 1] }, 10.5, [{ at: 2.5, set: { tempoNote: 'dq' } }]));
+  near(gaps(clicks.slice(0, 3)), 1, 'G before');
+  near(gaps(clicks.slice(3)), 2 / 3, 'G after');
+  near(gaps(downs(clicks).slice(1)), 8 / 3, 'G bar');
+  await done();
+});
+
+t('audio live: set up 6/8 with the buttons, accept ♩., play — the speakers get ♩. = 120 with eighth pulses', async () => {
+  const { page, done } = await open({ viewport: { width: 1280, height: 860 }, mobile: false, hash: '#metronome',
+    init: () => { localStorage.setItem('metronome.v1.settings', JSON.stringify({ lang: 'en', help: false, mode: 'advanced', bpm: 120, tempoNote: 'q', sig: { num: 4, den: 4 } })); localStorage.setItem('metronome.v1.audioOk', '1'); } });
+  await page.click('#sigPicks [data-num="6"][data-den="8"]');
+  assert.equal(await page.getAttribute('#beatUnit', 'data-note'), 'q', 'the tempo note did not change by itself');
+  assert.equal(await page.textContent('#timingLine'), 'Beat 0.75 s · bar 1.5 s');
+  /* notes are drawn, never written with music-font characters (U+1D100–1D1FF), which many computers show as boxes */
+  const typed = await page.evaluate(() => [...document.querySelectorAll('#view-metronome *')].map((e) => [e.textContent, e.getAttribute('aria-label') || ''].join(' ')).join(' ').match(/[\u{1D100}-\u{1D1FF}]/u));
+  assert.equal(typed, null, 'music-font characters on the page');
+  await page.click('#suggestUse');                            // the suggested ♩.
+  assert.equal(await page.getAttribute('#beatUnit', 'data-note'), 'dq');
+  assert.equal(await page.$$eval('#beatUnit svg.nv-ico path', (p) => p.length), 1, 'the note is drawn, not typed');
+  assert.equal(await page.textContent('#bpmNum'), '120');
+  assert.equal(await page.textContent('#timingLine'), 'Beat 0.5 s · bar 1 s');
+  await page.click('#subPicker [data-n="0"]');                // the meter's own pulses: eighths
+  /* tap the output after the limiter and clipper with an AudioWorklet: it runs on the audio
+     thread and knows the exact sample frame of every block it receives */
+  await page.evaluate(async () => {
+    const e = metronome.engine; await e.init();
+    await e.ctx.audioWorklet.addModule('tests/tap-worklet.js');
+    const tap = new AudioWorkletNode(e.ctx, 'tap'), sink = e.ctx.createGain(); sink.gain.value = 0;
+    window.__cap = []; tap.port.onmessage = (m) => window.__cap.push(m.data);
+    e.safety.connect(tap).connect(sink).connect(e.ctx.destination);
+  });
+  await page.click('#playBtn');
+  await page.waitForTimeout(4200);
+  await page.click('#playBtn');
+  await page.waitForTimeout(200);
+  const clicks = await page.evaluate(() => {
+    const sr = metronome.engine.ctx.sampleRate, cap = window.__cap.sort((a, b) => a[0] - b[0]);
+    const f0 = cap[0][0], n = cap[cap.length - 1][0] + 128 - f0, d = new Float32Array(n);
+    for (const [f, x] of cap) d.set(x, f - f0);
+    let peak = 0; for (const x of d) peak = Math.max(peak, Math.abs(x));
+    const out = []; let last = -1e9;
+    for (let i = 0; i < n; i++) {
+      const a = Math.abs(d[i]);
+      if (a > 0.02 * peak && i - last > 0.06 * sr) { let p = 0; for (let j = i; j < Math.min(n, i + 0.03 * sr); j++) p = Math.max(p, Math.abs(d[j])); out.push({ t: (f0 + i) / sr, peak: p }); }
+      if (a > 0.02 * peak) last = i;
+    }
+    return out;
+  });
+  const beats = beatsOf(clicks);
+  assert.ok(beats.length >= 6, `${beats.length} beats heard`);
+  near(gaps(beats), 0.5, 'live beat', 0.001);
+  near(gaps(clicks), 1 / 6, 'live eighth', 0.001);
+  near(gaps(downs(clicks)), 1, 'live bar', 0.001);
+  await done();
+});
+
 t('floating metronome: docked in the page when the big one is out of view, and popped out over other tabs', async () => {
   const { page, browser, done } = await open({ viewport: { width: 1000, height: 760 }, mobile: false, hash: '#metronome', init: () => { localStorage.setItem('metronome.v1.settings', JSON.stringify({ lang: 'en', help: false, mode: 'advanced', sig: { num: 3, den: 4, compound: true }, accents: [3, 1, 1] })); localStorage.setItem('metronome.v1.audioOk', '1'); } });
   const ctx = page.context();
@@ -474,8 +698,9 @@ t('floating metronome: docked in the page when the big one is out of view, and p
   assert.equal(await page.evaluate(() => metronome.engine.running), false);
   await pip.close();
   await page.waitForFunction(() => !MN.mini.api.isOpen);
+  await page.evaluate(() => scrollTo(0, 0));   // clicking the switch scrolled the quick settings into view
   /* in the page: the dock shows only while the big metronome is out of view */
-  assert.ok(await page.$eval('.mini-dock', (d) => d.hidden), 'hidden while the big metronome is in view');
+  await page.waitForFunction(() => document.querySelector('.mini-dock').hidden, null, { timeout: 3000 }).catch(() => assert.fail('hidden while the big metronome is in view'));
   await page.evaluate(() => document.querySelector('#tabs').scrollIntoView());
   await page.waitForFunction(() => !document.querySelector('.mini-dock').hidden, null, { timeout: 3000 });
   await page.click('.mini-dock .mini-play');
@@ -504,6 +729,12 @@ t('accessibility extremes: 160% text and Stand mode at 200% fit from 320 px to d
     await page.waitForTimeout(250);
     const d = await page.$eval('#prefs-dlg .dlg-box', (b) => ({ sw: b.scrollWidth, cw: b.clientWidth }));
     assert.ok(d.sw <= d.cw + 1, `${name}: Settings dialog overflows (${d.sw} > ${d.cw})`);
+    const previewGap = await page.evaluate(() => {
+      const row = document.querySelector('#cvdSw').closest('.set-row');
+      const preview = document.querySelector('.cvd-preview');
+      return preview.getBoundingClientRect().top - row.getBoundingClientRect().bottom;
+    });
+    assert.ok(previewGap >= 4, `${name}: Colorblind-safe preview overlaps the setting row (${previewGap}px gap)`);
     if (name === 'phone-390') await page.screenshot({ path: path.join(SHOTS, 'settings-160.png') });
     await done();
   }

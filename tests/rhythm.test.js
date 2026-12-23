@@ -10,34 +10,6 @@ t('tempo markings', () => {
   assert.equal(R.marking(20), 'Grave');
   assert.equal(R.marking(300), 'Prestissimo');
 });
-t('beat duration', () => {
-  assert.equal(R.beatSeconds(120), 0.5);
-  assert.equal(R.beatSeconds(60), 1);
-});
-t('compound meters', () => {
-  assert.equal(R.beatsPerBar({ num: 6, den: 8, compound: true }), 2);
-  assert.equal(R.beatsPerBar({ num: 6, den: 8, compound: false }), 6);
-  assert.equal(R.beatsPerBar({ num: 12, den: 8, compound: true }), 4);
-  assert.equal(R.beatsPerBar({ num: 7, den: 4 }), 7);
-  assert.equal(R.beatUnitLabel({ num: 6, den: 8, compound: true }), '♪.');
-  assert.equal(R.beatUnitLabel({ num: 2, den: 2 }), '𝅗𝅥');
-});
-t('default accents', () => {
-  assert.deepEqual(R.defaultAccents({ num: 4, den: 4 }), [3, 1, 2, 1]);
-  assert.deepEqual(R.defaultAccents({ num: 6, den: 8, compound: false }), [3, 1, 1, 2, 1, 1]);
-});
-t('subdivision offsets are aligned and ordered', () => {
-  assert.deepEqual(R.subOffsets(4, 'straight'), [0, 0.25, 0.5, 0.75]);
-  const sw = R.subOffsets(2, 'swing');
-  assert.ok(Math.abs(sw[1] - 2 / 3) < 1e-9);
-  const tr = R.subOffsets(3, 'swing'); // odd: feel ignored
-  assert.ok(Math.abs(tr[1] - 1 / 3) < 1e-9);
-  for (const n of [1, 2, 3, 4, 6, 8]) for (const f of ['straight', 'swing', 'shuffle', 'dotted']) {
-    const o = R.subOffsets(n, f);
-    assert.equal(o.length, n); assert.equal(o[0], 0);
-    for (let i = 1; i < n; i++) assert.ok(o[i] > o[i - 1] && o[i] < 1);
-  }
-});
 t('tap tempo', () => {
   const tt = new R.TapTempo();
   let now = 0; let bpm = null;

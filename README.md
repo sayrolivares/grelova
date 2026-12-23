@@ -12,7 +12,7 @@
 
 ---
 
-The first time you open the app, it asks which tool you need, the tuner or the metronome, and remembers the answer in your browser, so next time that tool opens straight away (the logo takes you back to the choice). On the tuner, press start, allow the microphone, play a string. The needle, the note and a plain "tune up / tune down / in tune" tell you what to do, and the frequency is always on screen. The other tool is one tap away, and switching between them stops the one you leave. On a computer the app fills the window: the tool sits in the middle, its tools on the left and its settings on the right, each side scrolling on its own. Both work on phones, tablets and computers, with nothing to install or sign up for.
+The app opens directly on the metronome; there is no tool-picker step. The header switches between the metronome and tuner, the logo returns to the metronome, and `#tuner` and `#metronome` deep links still work. On the tuner, press start, allow the microphone, play a string. The needle, the note and a plain "tune up / tune down / in tune" tell you what to do, and the frequency is always on screen. The other tool is one tap away, and switching between them stops the one you leave. On a computer the app fills the window: the tool sits in the middle, its tools on the left and its settings on the right, each side scrolling on its own. Both work on phones, tablets and computers, with nothing to install or sign up for.
 
 ## Tuner
 
@@ -46,17 +46,19 @@ The first time you open the app, it asks which tool you need, the tuner or the m
 
 ### Timing and rhythm
 - Tempo from 20 to 300 BPM: slider, ±1/5/10 buttons, typed value, arrow keys or tap tempo
+- A **tempo note** you choose: BPM can count whole, dotted half, half, dotted quarter, quarter, dotted eighth, eighth, dotted sixteenth, sixteenth or thirty-second notes, shown as "♩. = 60"; the beat and bar length are shown in seconds
 - Traditional Italian tempo markings (Largo, Andante, Allegro…) that update as you go
-- Any time signature, from 2/4 to 12/8 or a custom one; compound meters like 6/8 can be felt as six pulses or two dotted beats
-- Accent pattern with four levels per beat (strong, medium, normal, silent), and patterns you can save
-- Subdivisions: eighths, triplets, sixteenths, sextuplets and thirty-seconds, with each pulse accented or muted individually
+- Any time signature, from 2/4 to 12/8 or a custom one. Changing it never changes the tempo; the tempo note a meter is usually counted in is offered, not applied
+- **Beats:** how the bar is felt, one click each — 6/8 as two dotted beats, six eighths or three quarters, 7/8 as 2+2+3, 3+2+2 or 2+3+2, or your own grouping
+- Accent pattern with four levels per beat (strong, medium, weak, silent), and patterns you can save
+- Subdivisions of each beat, whatever note it is: the meter's own pulses, or 2 to 8 equal pulses (duplets to octuplets), with each pulse accented or muted individually
 - Straight, swing, shuffle and dotted feel
 - Two beat views: a **circle** with the beats round a ring, or a **row** of balls read left to right, where each ball grows as it sounds
 
 ### Sound
 - Ten sounds synthesized in the browser: soft and warm woodblock, muted and felt piano, soft click, rim click, marimba, bell, analog pulse and traditional tick
 - A separate sound for beats, accents, subdivisions and polyrhythm
-- Individual levels, stereo position and optional room ambience
+- Individual volume levels, stereo position and optional room ambience
 
 ### Practice tools
 - **Count-in** of 1, 2, 4 or 8 bars
@@ -64,7 +66,7 @@ The first time you open the app, it asks which tool you need, the tuner or the m
 - **Tempo trainer:** speeds up (or slows down) by a step every few bars until it reaches a target
 - **Progressive practice:** a list of tempos, each held for a set time, with automatic changes between them
 - **Polyrhythms:** 2:3, 3:2, 3:4, 4:3, 4:5 or any custom ratio
-- **Practice timer** with a gentle chime when time is up
+- **Practice timer** with play/pause, a remaining-time counter, reset and a gentle chime when time is up. Reset or switching the timer off stops the metronome and restores the configured duration
 - **Floating metronome:** a small widget with the beats, time signature, tempo ± and play/stop. It pops out over your other tabs and apps (picture-in-picture) and docks in a corner of the page when you scroll away
 
 ### Sessions
@@ -104,7 +106,7 @@ The scripts are grouped by purpose:
 
 | Folder | What is in it |
 | --- | --- |
-| `js/core/` | What both tools share: saved settings (`settings.js`, the `Storage` and `SettingsStore` classes), page helpers and the `Seg`/`Toggle` controls (`dom.js`), themes, languages and notation, dialogs, help hints, the start screen |
+| `js/core/` | What both tools share: saved settings (`settings.js`, the `Storage` and `SettingsStore` classes), page helpers and the `Seg`/`Toggle` controls (`dom.js`), themes, languages and notation, dialogs, help hints, view switching |
 | `js/metronome/` | Rhythm maths, sounds, the audio engine, the metronome's settings store, its page and the floating metronome |
 | `js/tuner/` | Notes, pitch detection, confidence, the stabiliser, tunings, the tuner's settings store, audio input, engine, model and page |
 | `js/locales/` | One table per language |
@@ -112,6 +114,8 @@ The scripts are grouped by purpose:
 Translations are tables keyed by the English text (`js/locales/*.js`); `js/core/i18n.js` translates the page as it renders, so the markup and code stay in English, and each language file loads only when it's chosen. Note names in any text (E2, F♯3, B♭1) are rewritten into the chosen notation. Octaves use scientific numbering in every language (middle C is C4, Do4, C4 in German), as most tuners do. To add or correct a language, see [docs/LANGUAGES.md](docs/LANGUAGES.md).
 
 The tuner reads pitch with the McLeod Pitch Method, a time-domain method that measures how the waveform repeats rather than looking for the loudest frequency, so it isn't fooled by strong harmonics. Before that, the room's noise floor is removed from the spectrum; after it, the harmonics are checked so that a low string heard through a phone microphone (which cuts its fundamental) isn't read an octave up. Each reading gets a confidence score from how cleanly it repeats, how far it stands above the room, how harmonic it is and whether consecutive readings agree, and a stabiliser handles each pluck's attack, settling, smoothing and decay. Measured on 162 recordings of real instruments through simulated phone microphones, it reads the right note in 99.5 % or more of the frames (95 % in a noisy room) and a wrong note in 0.3 % or fewer. [docs/TUNER-ALGORITHM.md](docs/TUNER-ALGORITHM.md) explains the algorithm and how to read the tuner; see [docs/TUNER.md](docs/TUNER.md) for the design, the maths, the measurements and the tests, and [docs/TUNER-TESTING.md](docs/TUNER-TESTING.md) for testing it by hand on your own instrument and phone.
+
+The metronome keeps four ideas apart: the time signature (how long a bar is), the beats (how the bar is felt, one click each), the tempo note (what one BPM counts) and the subdivision of each beat. Every duration follows from one rule, *duration = 60 / BPM × note ÷ tempo note*, and every click is placed by one multiplication from an anchor, so nothing drifts. [docs/METRONOME-TIMING.md](docs/METRONOME-TIMING.md) has the model, the maths and how the audio output is tested.
 
 Metronome timing uses the Web Audio API clock with a short look-ahead scheduler, driven by a Web Worker so it stays steady even when the window is in the background. Tempo changes take effect within about a tenth of a second, without skipped or doubled clicks. The visuals follow the audio clock rather than running their own timer.
 
@@ -129,4 +133,3 @@ npm run test:browser     # end-to-end in Chrome with a fake microphone (needs Pl
 ## Feedback
 
 Found a bug or have an idea? Get in touch on [X](https://x.com/segfaultetude) (@segfaultetude), or open an issue here.
-# grelova

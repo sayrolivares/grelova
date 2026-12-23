@@ -23,7 +23,7 @@
   function init(api) {
     const { store, engine } = api;
     const S = () => store.get();
-    const R = MN.rhythm, I = MN.i18n;
+    const I = MN.i18n;
     const tr = (s) => (I ? I.tr(s) : s);
     const toast = (s) => api.toast(s);
     let topLevel = true; try { topLevel = root.top === root; } catch (e) { topLevel = false; }
@@ -102,7 +102,7 @@
 
       let dots = [], key = '', cur = -1;
       function build(s) {
-        const n = R.beatsPerBar(s.sig);
+        const n = s.grouping.length;
         const k = n + '|' + s.accents.join(',');
         if (k === key) return; key = k;
         beats.textContent = ''; dots = []; cur = -1;
@@ -122,7 +122,7 @@
         build(s);
         sig.textContent = `${s.sig.num}/${s.sig.den}`;
         sig.title = tr('Time signature');
-        unit.textContent = R.beatUnitLabel(s.sig);
+        unit.innerHTML = MN.timing.noteSvg(s.tempoNote) + ' =';
         num.textContent = String(s.bpm);
         minus.disabled = s.bpm <= 20; plus.disabled = s.bpm >= s.maxBpm;
         sync();
@@ -266,12 +266,15 @@
       /* time signature and tempo */
       g.fillStyle = col('--muted'); g.font = `500 26px ${font}`; g.textBaseline = 'middle'; g.textAlign = 'left';
       g.fillText(`${s.sig.num}/${s.sig.den}`, 22, 40);
+      const P = g.canvas.ownerDocument.defaultView.Path2D;   // the tempo note, drawn (no music font needed), then "="
+      g.save(); g.translate(96, 22); g.scale(1.1, 1.1); g.fill(new P(MN.timing.notePath(s.tempoNote))); g.restore();
+      g.fillText('=', 126, 40);
       g.textAlign = 'right'; g.fillStyle = col('--text'); g.font = `300 64px ${font}`;
       g.fillText(String(s.bpm), W - 92, 44);
       g.fillStyle = col('--muted'); g.font = `500 20px ${font}`; g.fillText('BPM', W - 22, 50);
       if (!engine.running) { g.textAlign = 'left'; g.font = `500 18px ${font}`; g.fillText(tr('Stopped'), 22, 76); }
       /* beats */
-      const n = R.beatsPerBar(s.sig);
+      const n = s.grouping.length;
       const gap = Math.min(52, (W - 44) / n), r = Math.min(16, gap * 0.36);
       const x0 = W / 2 - ((n - 1) * gap) / 2, y = 146;
       const fresh = performance.now() - vAt < 2000 && engine.running;
@@ -337,7 +340,7 @@
     engine.on((type) => { if (type === 'start' || type === 'stop') { for (const w of all()) { w.sync(); if (type === 'stop' && !engine.running) w.clear(); } syncMedia(); } });
     store.subscribe((s, patch) => {
       if ('floating' in patch) placeDock();
-      if (['bpm', 'sig', 'accents', 'maxBpm'].some((k) => k in patch)) { if (!dock.el.hidden) dock.render(s); if (pop.widget) pop.widget.render(s); syncMedia(); }
+      if (['bpm', 'sig', 'grouping', 'tempoNote', 'accents', 'maxBpm'].some((k) => k in patch)) { if (!dock.el.hidden) dock.render(s); if (pop.widget) pop.widget.render(s); syncMedia(); }
       if (pop.win && ['theme', 'palette', 'textScale', 'cvd', 'stand', 'leftHanded'].some((k) => k in patch)) syncLook(pop.win.document);
     });
     if (I) I.onChange(() => { for (const w of all()) { w.labels(); w.render(S()); } if (pop.win) syncLook(pop.win.document); renderDesc(); });

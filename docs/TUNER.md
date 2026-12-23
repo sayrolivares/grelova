@@ -238,7 +238,7 @@ There are no analytics, ads, cookies, accounts or third-party scripts. Typefaces
 
 ## Deployment
 
-The site is static and needs no build. All paths are relative (`css/…`, `js/…`, `./`), so it works at a domain root and under a project path such as `https://user.github.io/repo/`. The browser test serves it under `/professional-metronome/` and fails on any missing file.
+The site is static and needs no build. All paths are relative (`css/…`, `js/…`, `./`), so it works at a domain root and under a project path such as `https://user.github.io/repo/`. The browser test serves it under `/grelova/` and fails on any missing file.
 
 **GitHub Pages**
 
@@ -246,7 +246,7 @@ The site is static and needs no build. All paths are relative (`css/…`, `js/�
 2. *Settings › Pages › Build and deployment*: Source **Deploy from a branch**, branch `main`, folder `/ (root)`.
 3. Wait for the deployment, then open the Pages URL. It is served over HTTPS, which the microphone requires.
 
-Included for Pages: `.nojekyll` (serve files as they are, skip Jekyll) and `404.html`, which is self-contained because Pages serves it for missing paths at any depth (relative links to `css/` would break there) and works out the link back to the project root from the address.
+Included for Pages: `.nojekyll` (serve files as they are, skip Jekyll) and `404.html`, which is self-contained because Pages serves it for missing paths at any depth (relative links to `css/` would break there) and works out the link back to the project root from the address. `CNAME` contains `www.grelova.com`; keep it in the deployed root and configure that custom domain's DNS with GitHub Pages.
 
 **Local development:** `npx serve .` (or any static server) and open `http://localhost:…`. Browsers allow the microphone on `localhost` without HTTPS. Opening `index.html` as a file works for the metronome, but browsers block the microphone on `file://` pages.
 

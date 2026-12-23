@@ -6,7 +6,7 @@
    Active tools are always shown as pills under the clocks, also in Simple mode. */
 (function (root) {
   const MN = (root.MN = root.MN || {});
-  const R = MN.rhythm;
+  const R = MN.rhythm, Tm = MN.timing;
   const { $, $$, svg, el, isTyping, Seg, Toggle } = MN.dom;
   const playIcon = () => { const s = svg('svg', { viewBox: '0 0 24 24' }); s.append(svg('path', { d: 'M6 4l14 8-14 8z' })); return s; };
   const fmt = (sec) => { sec = Math.max(0, Math.floor(sec)); const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60; return (h ? h + ':' + String(m).padStart(2, '0') : String(m).padStart(2, '0')) + ':' + String(s).padStart(2, '0'); };
@@ -52,12 +52,10 @@
     /* ================= audio gate & device state ================= */
     const gate = $('#gate'), gateTitle = $('#gateTitle'), gateText = $('#gateText'), gateBtn = $('#gateBtn');
     let gateMode = 'first';
-    const seen = () => MN.storage.get('metronome.v1.audioOk');
-    /* The app opens on the tuner, so the first-visit prompt waits until the metronome is
-       actually opened, and leaves with it. */
+    /* The metronome is the first view, so audio starts from Play rather than adding an
+       enable-audio screen before the app. The gate is only needed to resume suspended audio. */
     window.addEventListener('mn:view', (e) => {
-      if (e.detail.view === 'metronome' && gateMode === 'first' && !seen() && !engine.ctx) gate.classList.remove('hidden');
-      else if (e.detail.view !== 'metronome' && gateMode === 'first') gate.classList.add('hidden');
+      if (e.detail.view !== 'metronome' && gateMode === 'first') gate.classList.add('hidden');
       /* Leaving the metronome stops it completely, as the Stop button does: the click goes
          silent, the bar, count-in, trainer and practice position are reset (a run of 10 s
          or more goes to the practice log as usual). Coming back finds it stopped; nothing
@@ -77,16 +75,15 @@
         if (gateMode === 'resume') engine.tick();
       } catch (e) { toast(e.message || 'Audio could not start'); }
     });
-    const anyTone = () => refOn || genOn;
     let lastErrorToast = 0;
     engine.on((type, data) => {
       if (type === 'audiostate') {
-        if ((data.state === 'suspended' || data.state === 'interrupted') && (engine.running || anyTone())) setTimeout(() => {
-          if (engine.ctx && engine.ctx.state !== 'running' && (engine.running || anyTone())) showGate('resume');
+        if ((data.state === 'suspended' || data.state === 'interrupted') && engine.running) setTimeout(() => {
+          if (engine.ctx && engine.ctx.state !== 'running' && engine.running) showGate('resume');
         }, 700);
         if (data.state === 'running' && gateMode === 'resume') gate.classList.add('hidden');
       }
-      if (type === 'recovered') { setTone('ref', false); setTone('gen', false); toast('Audio output restarted'); }
+      if (type === 'recovered') toast('Audio output restarted');
       if (type === 'error' && performance.now() - lastErrorToast > 8000) { lastErrorToast = performance.now(); console.warn(data); }
     });
     /* any touch or key is a user gesture that lets the browser resume audio */
@@ -192,39 +189,51 @@
     }
 
     /* ---- every place that names a note value follows the chosen terminology ---- */
+    /* "a dotted quarter note", "eighth notes"… in the language and notation in use */
+    const noteName = (n, o = {}) => T.note(n.den, Object.assign({ dotted: !!n.dotted }, o));
+    /* "2 beats, each a dotted quarter note" · "3 beats of 2+2+3 eighth notes" */
+    function groupText(sig, g) {
+      const v = g.every((k) => k === g[0]) && Tm.groupNote(g[0], sig.den);
+      if (v) return g.length === 1 ? I.t('One beat: {=x}', { x: T.a(noteName(v)) }) : I.t('{#n} beats, each {=x}', { n: g.length, x: T.a(noteName(v)) });
+      return I.t('{#n} beats of {=g} {=x}', { n: g.length, g: g.join('+'), x: T.note(sig.den, { plural: true }) });
+    }
+    const groupLabel = (sig, g) => {   // markup: "2 × ♩." with the note drawn
+      const v = g.every((k) => k === g[0]) && Tm.groupNote(g[0], sig.den);
+      const unit = v || Tm.groupNote(1, sig.den);
+      return (v ? `${g.length} × ` : `${g.join('+')} `) + (unit ? Tm.noteSvg(unit.id) : '');
+    };
+    const noteSpan = (id) => Object.assign(document.createElement('span'), { innerHTML: Tm.noteSvg(id) });
+    const SUB_NAMES = { 1: 'None', 0: 'Pulses', 2: 'Duplets', 3: 'Triplets', 4: 'Quadruplets', 5: 'Quintuplets', 6: 'Sextuplets', 7: 'Septuplets', 8: 'Octuplets' };
+    /* every place that names a note value follows the chosen terminology */
     function applyTerms(s) {
-      const { num, den } = s.sig;
-      const compound = R.isCompound(s.sig);
-      const felt = compound && s.sig.compound;
-      $('#beatUnit').dataset.help = `Beat unit::Each BPM count is ${T.a(T.note(den, { dotted: felt }))}.` + (felt ? ' In compound feel, the beat is a dotted note.' : '');
-      $('#sigDen').dataset.help = `Beat unit::The note that gets one beat: 2 = ${T.note(2)}, 4 = ${T.note(4)}, 8 = ${T.note(8)}, 16 = ${T.note(16)}.`;
-      $('#compoundSeg').dataset.help = compound
-        ? `Compound feel::Pulses counts every ${T.note(den)} (${num} beats per bar). Dotted beats groups them in threes (${num / 3} beats per bar) and the tempo counts ${T.note(den, { dotted: true, plural: true })}.`
-        : 'Compound feel::Available for compound meters such as 6/8, 9/8 and 12/8.';
+      const tn = Tm.note(s.tempoNote);
+      beatUnit.dataset.help = `Tempo note::Each BPM count is ${T.a(noteName(tn))}. Choose it under Tempo note.`;
+      $('#sigDen').dataset.help = `Bottom number::The note the time signature counts in: 2 = ${T.note(2)}, 4 = ${T.note(4)}, 8 = ${T.note(8)}, 16 = ${T.note(16)}.`;
       $('#feelSeg [data-v="dotted"]').dataset.help = `Dotted::${T.note(8, { dotted: true, capital: true })} plus ${T.note(16)}, a 3:1 ratio. Works on even subdivisions.`;
       $('#feelSeg [data-v="swing"]').dataset.help = `Swing::Long-short pairs in a 2:1 ratio, the jazz triplet feel. Works on even subdivisions.`;
       $$('#sigPicks .sig').forEach((b) => {
-        const n = +b.dataset.num, d = +b.dataset.den;
-        const c = R.isCompound({ num: n, den: d });
-        b.dataset.help = `${n}/${d}::` + (c
-          ? `${n / 3} dotted beats per bar, each ${T.a(T.note(d, { dotted: true }))}; or ${n} pulses, each ${T.a(T.note(d))}.`
-          : `${n} beats per bar, each ${T.a(T.note(d))}.`) + ' Changing the meter resets the accent pattern.';
+        const sig = { num: +b.dataset.num, den: +b.dataset.den };
+        b.dataset.help = `${sig.num}/${sig.den}::${groupText(sig, Tm.defaultGrouping(sig))}. The tempo note and BPM stay as they are.`;
       });
+      /* these chips are translate="no" (their labels are drawn notes), so their help is translated here */
+      $$('#groupPicks .sig').forEach((b) => { b.dataset.help = `${b.dataset.g}::` + I.t('{=x}. One click per beat.', { x: groupText(s.sig, b.dataset.g.split('+').map(Number)) }); });
+      $$('#tempoNotes .sig').forEach((b) => {
+        const n = Tm.NOTE[b.dataset.note];
+        b.dataset.help = `${noteName(n, { capital: true })}::` + I.t('BPM counts {=x}. The number stays the same, so the speed changes.', { x: noteName(n, { plural: true }) });
+      });
+      const beats = Tm.layout(s.sig, s.grouping), even = beats.every((b) => b.len === beats[0].len);
       $$('#subPicker .sub-btn').forEach((b) => {
-        const n = +b.dataset.n; const [l1, l2] = T.subLabel(n);
-        b.querySelector('.sl1').textContent = l1;
+        const n = +b.dataset.n;
+        const q = n === 0 ? 4 / s.sig.den : even ? beats[0].len / n : 0;
+        const v = q && Tm.byQ(q);
+        const l2 = v ? noteName(v, { plural: true }) : '';
+        b.querySelector('.sl1').textContent = SUB_NAMES[n];
         b.querySelector('.sl2').textContent = l2;
-        b.dataset.help = `${l1}${l2 ? ' · ' + l2 : ''}::${subHelp(n)}`;
+        b.dataset.help = `${SUB_NAMES[n]}::` + (n === 1 ? 'The beat only, with no subdivision.'
+          : n === 0 ? 'Every beat split into the notes of the time signature: three eighths in each dotted-quarter beat of 6/8, two or three in 7/8 grouped 2+2+3.'
+            : l2 ? `${n} equal pulses in every beat, ${l2} here.` : `${n} equal pulses in every beat.`);
       });
     }
-    const subHelp = (n) => ({
-      1: 'The beat only, with no subdivision.',
-      2: `Two even pulses per beat (1 &): ${T.subLong(2)} when the beat is ${T.a(T.note(4))}.`,
-      3: `Three pulses per beat (1 trip let): ${T.subLong(3)} when the beat is ${T.a(T.note(4))}. In 6/8 felt in dotted beats, these are the ${T.note(8, { plural: true })}.`,
-      4: `Four pulses per beat (1 e & a): ${T.subLong(4)} when the beat is ${T.a(T.note(4))}.`,
-      6: `Six pulses per beat, two triplets: ${T.subLong(6)} when the beat is ${T.a(T.note(4))}.`,
-      8: `Eight pulses per beat: ${T.subLong(8)} when the beat is ${T.a(T.note(4))}.`,
-    }[n]);
     new Seg('#modeSeg', null, 'mode').bind(store, 'mode');
     new Seg('#tabs', null, 'panel').bind(store, 'panel');
     const openPanel = (panel) => { store.set({ mode: 'advanced', panel }); requestAnimationFrame(() => $('#tabs').scrollIntoView({ behavior: 'smooth', block: 'start' })); };
@@ -283,7 +292,8 @@
     /* ================= tap tempo ================= */
     const tapBtn = $('#tapBtn'), beatcount = $('#beatcount');
     const doTap = () => {
-      const bpm = tapper.tap(performance.now() / 1000);
+      const rate = tapper.tap(performance.now() / 1000);   // taps are main beats; BPM counts the tempo note
+      const s = S(), bpm = rate && Math.round((rate * s.grouping[0] * 4) / s.sig.den / Tm.note(s.tempoNote).q);
       tapBtn.classList.add('flash'); setTimeout(() => tapBtn.classList.remove('flash'), 90);
       if (bpm) setBpm(bpm);
       if (!engine.running) { beatcount.textContent = bpm ? `tapped · ${tapper.count()} taps` : 'tap again…'; beatcount.className = 'beatcount live'; }
@@ -292,11 +302,13 @@
     tapBtn.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); doTap(); } });
 
     /* ================= transport ================= */
-    const playBtn = $('#playBtn');
+    const playBtn = $('#playBtn'), timerPlay = $('#timerPlay'), timerCounter = $('#timerCounter'), timerReset = $('#timerReset');
     let runStartBpm = null;
     const syncTransport = () => {
       playBtn.classList.toggle('playing', engine.running);
       playBtn.setAttribute('aria-label', engine.running ? 'Pause' : 'Play');
+      timerPlay.classList.toggle('playing', engine.running);
+      timerPlay.setAttribute('aria-label', engine.running ? 'Pause' : 'Play');
     };
     const start = async () => {
       try { await engine.start(); }
@@ -309,23 +321,24 @@
     const pause = () => engine.stop();
     /* The log keeps its configuration in English ("sixteenths swing, trainer 60→100") and
        shows it in the language in use. */
-    const SUB_KEYS = { 1: 'quarters', 2: 'eighths', 3: 'triplets', 4: 'sixteenths', 6: 'sextuplets', 8: 'thirty-seconds' };
-    const SUB_FROM = { quarters: 1, crotchets: 1, eighths: 2, quavers: 2, triplets: 3, sixteenths: 4, semiquavers: 4, sextuplets: 6, 'thirty-seconds': 8, demisemiquavers: 8 };
+    /* runs logged before 3.2 named subdivisions after a quarter-note beat */
+    const SUB_FROM = { pulses: 0, duplets: 2, triplets: 3, quadruplets: 4, quintuplets: 5, sextuplets: 6, septuplets: 7, octuplets: 8,
+      eighths: 2, quavers: 2, sixteenths: 4, semiquavers: 4, 'thirty-seconds': 8, demisemiquavers: 8 };
     function configText(config) {
       return String(config || '').split(', ').map((part) => {
         const m = /^([a-z-]+)(?: \([^)]*\))?(?: (swing|shuffle|dotted))?$/.exec(part);
-        if (m && SUB_FROM[m[1]]) return T.subName(SUB_FROM[m[1]]) + (m[2] ? ' ' + I.tr(m[2]).toLowerCase() : '');
+        if (m && SUB_FROM[m[1]] !== undefined) return I.tr(SUB_NAMES[SUB_FROM[m[1]]]) + (m[2] ? ' ' + I.tr(m[2]).toLowerCase() : '');
         return I.tr(part);
       }).join(', ');
     }
     const logRun = (s, dur) => {
       const parts = [];
-      if (s.subdivision > 1) parts.push(SUB_KEYS[s.subdivision] + (s.feel !== 'straight' && s.subdivision % 2 === 0 ? ' ' + s.feel : ''));
+      if (s.subdivision !== 1) parts.push(SUB_NAMES[s.subdivision].toLowerCase() + (s.feel !== 'straight' && s.subdivision > 1 && s.subdivision % 2 === 0 ? ' ' + s.feel : ''));
       if (s.trainer.enabled) parts.push(`trainer ${s.trainer.start}→${s.trainer.target}`);
       if (s.progressive.enabled) parts.push('progressive');
       if (s.silent.enabled) parts.push(`silent ${s.silent.play}/${s.silent.silence}`);
-      if (s.poly.enabled) parts.push(`poly ${R.beatsPerBar(s.sig)}:${s.poly.against}`);
-      store.addSession({ date: Date.now(), duration: dur, startBpm: runStartBpm, endBpm: s.bpm, sig: `${s.sig.num}/${s.sig.den}`, name: s.sessionName || '', config: parts.join(', ') || 'plain beat' });
+      if (s.poly.enabled) parts.push(`poly ${s.grouping.length}:${s.poly.against}`);
+      store.addSession({ date: Date.now(), duration: dur, startBpm: runStartBpm, endBpm: s.bpm, note: s.tempoNote, sig: `${s.sig.num}/${s.sig.den}`, name: s.sessionName || '', config: parts.join(', ') || 'plain beat' });
       todayCache = null;
       renderHistory();
     };
@@ -340,11 +353,17 @@
       resetVisual(); syncTransport(); updateClocks(); renderStatus(); renderStages();
     };
     playBtn.addEventListener('click', () => (engine.running ? pause() : start()));
+    timerPlay.addEventListener('click', () => {
+      if (!engine.running && !S().timer.enabled) toggleTool('timer', true);
+      if (engine.running) pause(); else start();
+    });
+    timerReset.addEventListener('click', stopAll);
     $('#stopBtn').addEventListener('click', stopAll);
 
     engine.on((type, data) => {
-      if (type === 'start' || type === 'stop') { syncTransport(); renderStatus(); }
+      if (type === 'start' || type === 'stop') { syncTransport(); updateClocks(); renderStatus(); }
       if (type === 'trainer-done') toast(`Target reached: ${data.bpm} BPM`);
+      if (type === 'timer-done') { stopAll(); toast('Practice time is up'); if (S().timer.notify) chime(); }
       if (type === 'progressive-done') { toast('Progression complete'); if (S().timer.notify) chime(); stopAll(); }
       if (type === 'stage') { renderStages(); renderStatus(); if (data.index > 0) toast(`Stage ${data.index + 1}: ${data.bpm} BPM`); }
     });
@@ -359,30 +378,30 @@
     let markers = [], labels = [], subDots = {}, polyMarkers = [], pendArm, pendBob, ringKey = '';
     const polar = (deg, r) => [CX + r * Math.cos((deg - 90) * Math.PI / 180), CY + r * Math.sin((deg - 90) * Math.PI / 180)];
     function buildRing(s) {
-      const bpb = R.beatsPerBar(s.sig), row = s.beatView === 'row';
-      const key = JSON.stringify([bpb, s.accents, s.subdivision, s.subPattern, s.feel, s.poly, s.pendulum, row]);
+      const beats = Tm.layout(s.sig, s.grouping), bpb = beats.length, bar = Tm.barQuarters(s.sig), row = s.beatView === 'row';
+      const key = JSON.stringify([s.sig, s.grouping, s.accents, s.subdivision, s.subPattern, s.feel, s.poly, s.pendulum, row]);
       if (key === ringKey) return; ringKey = key;
       ring.innerHTML = ''; markers = []; labels = []; subDots = {}; polyMarkers = [];
       ringWrap.classList.toggle('row-view', row);
-      /* where beat i (plus a fraction of a beat) sits, and how much room one beat has */
-      /* the row ends on the last beat, or after its subdivisions when there are any */
-      const cells = s.subdivision > 1 ? bpb : bpb - 1, end = cells ? 400 - PAD : 200;
-      const span = row ? (cells ? (400 - 2 * PAD) / cells : 400 - 2 * PAD) : (2 * Math.PI * RAD) / bpb;
-      const at = row ? (i, f = 0) => [cells ? PAD + (i + f) * span : 200, ROW_Y] : (i, f = 0) => polar((i + f) * 360 / bpb, RAD);
+      /* Beats sit where they fall in time, so a 2+2+3 bar shows its long last beat. The row
+         ends on the last beat, or after its subdivisions when there are any. */
+      const pulses = (i) => Tm.pulsesIn(beats[i].size, s.subdivision), n = Math.max(...beats.map((b, i) => pulses(i)));
+      const len = n > 1 ? bar : beats[bpb - 1].start, end = len ? 400 - PAD : 200, scale = row ? (len ? (400 - 2 * PAD) / len : 0) : (2 * Math.PI * RAD) / bar;
+      const spanOf = (i) => (row && !len ? 400 - 2 * PAD : beats[i % bpb].len * scale);
+      const span = Math.min(...beats.map((b, i) => spanOf(i)));      // the shortest beat sets the sizes
+      const at = row ? (i, f = 0) => [len ? PAD + (beats[i].start + f * beats[i].len) * scale : 200, ROW_Y] : (i, f = 0) => polar(((beats[i].start + f * beats[i].len) / bar) * 360, RAD);
       ring.setAttribute('viewBox', row ? `0 0 400 ${s.poly.enabled ? 128 : 78}` : '0 0 400 400');
-      ring.append(row ? svg('line', { x1: cells ? PAD : 200, y1: ROW_Y, x2: end, y2: ROW_Y, class: 'ring-track' }) : svg('circle', { cx: CX, cy: CY, r: RAD, class: 'ring-track' }));
-      const n = s.subdivision;
+      ring.append(row ? svg('line', { x1: len ? PAD : 200, y1: ROW_Y, x2: end, y2: ROW_Y, class: 'ring-track' }) : svg('circle', { cx: CX, cy: CY, r: RAD, class: 'ring-track' }));
       /* row: a beat's subdivisions share the space between its ball and the next, clear of
          both, so the balls shrink only as far as the dots need (about 11 units each) */
       const mr = row ? Math.min(20, span / (n > 1 ? 2.6 : 3), Math.max(span * 0.2, (span - 11 * n) / 2 - 3)) : 1.5 * Math.min(13, span / 3.2);
       const level = (i) => (s.accents[i] === undefined ? 1 : s.accents[i]);
       const radius = (i) => mr * [0.5, 0.72, 0.86, 1][level(i % bpb)];
       /* in the row the dots spread evenly over the line between one ball's edge and the next */
-      const subAt = row ? (i, f) => { const a = radius(i), b = radius(i + 1); return at(i, (a + f * (span - a - b)) / span); } : at;
+      const subAt = row ? (i, f) => { const w = spanOf(i), a = radius(i), b = radius(i + 1); return at(i, (a + f * (w - a - b)) / w); } : at;
       const gap = row ? span - 2 * mr : span;
       const sr = Math.min(1.5, gap / Math.max(1, n) / 9);   // subdivision dots: 1.5× unless they'd touch
-      const offsets = R.subOffsets(n, s.feel);
-      for (let i = 0; i < bpb; i++) for (let j = 1; j < n; j++) {
+      for (let i = 0; i < bpb; i++) for (let j = 1, offsets = Tm.subOffsets(pulses(i), s.feel); j < pulses(i); j++) {
         const [x, y] = subAt(i, offsets[j]);
         const lvl = s.subPattern[j] === undefined ? 1 : s.subPattern[j];
         const d = svg('circle', { cx: x, cy: y, r: (lvl === 2 ? 4.2 : 3) * sr, class: 'sub-dot' + (lvl === 0 ? ' off' : lvl === 2 ? ' acc' : '') });
@@ -451,7 +470,7 @@
       if (S().visual !== 'full' || ev.silent) return;
       const d = subDots[`${ev.beat}-${ev.sub}`]; if (!d) return;
       d.classList.add('on');
-      setTimeout(() => d.classList.remove('on'), Math.min(140, (lastBeatDur * 1000) / Math.max(1, S().subdivision) * 0.8));
+      setTimeout(() => d.classList.remove('on'), Math.min(140, (lastBeatDur * 1000) / Math.max(1, ev.n) * 0.8));
     }
     function onPoly(ev) {
       if (S().visual === 'off') return;
@@ -490,23 +509,16 @@
       if (!todayCache || todayCache.key !== key) { const st = store.stats(); todayCache = { key, v: st ? st.today : 0 }; }
       return todayCache.v;
     };
-    let stopping = false;
     function updateClocks() {
       const s = S(); const e = engine.practiceElapsed();
+      const timerTotal = s.timer.minutes * 60 + s.timer.seconds;
+      const timerRemaining = s.timer.enabled ? Math.max(0, timerTotal - e) : timerTotal;
       elapsedEl.textContent = fmt(e);
       todayEl.textContent = fmt(todayLogged() + e);
+      timerCounter.textContent = fmt(timerRemaining);
+      timerPlay.disabled = timerTotal <= 0;
       let remaining = null;
-      if (s.timer.enabled) {
-        const total = s.timer.minutes * 60 + s.timer.seconds;
-        if (total > 0) {
-          remaining = total - e;
-          if (engine.running && remaining <= 0 && !stopping) {
-            stopping = true; stopAll(); stopping = false;
-            toast('Practice time is up'); if (s.timer.notify) chime();
-            return;
-          }
-        }
-      }
+      if (s.timer.enabled && timerTotal > 0) remaining = timerTotal - e;
       if (remaining === null && s.progressive.enabled && s.progressive.stages.length && (engine.running || e > 0)) {
         const st = R.progressiveStage(s.progressive.stages, engine.programElapsed());
         if (st) remaining = st.remaining;
@@ -514,13 +526,13 @@
       remainWrap.classList.toggle('hidden', remaining === null);
       if (remaining !== null) remainEl.textContent = fmt(remaining);
     }
-    setInterval(updateClocks, 250);   // independent of animation frames, so it also runs in the background
+    setInterval(updateClocks, 250);   // readout only; timer expiry is handled by the engine clock
 
     /* ================= status pills ================= */
     const statusEl = $('#status');
     function renderStatus() {
       const s = S(); const pills = [];
-      const bpb = R.beatsPerBar(s.sig);
+      const bpb = s.grouping.length;
       if (s.muted) pills.push({ label: 'Muted', warn: true, help: 'Muted::The metronome keeps time without sound. Press × or M to unmute.', off: () => store.set({ muted: false }) });
       if (s.trainer.enabled) pills.push({ label: `Trainer ${s.trainer.start} → ${s.trainer.target} BPM`, help: `Tempo trainer::${s.trainer.step > 0 ? (s.trainer.target >= s.trainer.start ? '+' : '−') + s.trainer.step : ''} BPM every ${s.trainer.every} bar${s.trainer.every > 1 ? 's' : ''}. Click to edit, × to switch off.`, off: () => toggleTool('trainer', false), panel: 'practice' });
       if (s.progressive.enabled) {
@@ -540,24 +552,57 @@
 
     /* ================= quick settings ================= */
     const sigPicks = $('#sigPicks');
-    for (const [num, den] of R.SIGNATURES) {
-      const compound = R.isCompound({ num, den });
-      sigPicks.append(el('button', { class: 'sig', dataset: { num, den }, text: `${num}/${den}`, onclick: () => setSig(num, den),
-        help: `${num}/${den}::${compound ? `${num / 3} dotted beats or ${num} eighth-note pulses per bar.` : `${num} ${den === 2 ? 'half' : den === 8 ? 'eighth' : 'quarter'}-note beats per bar.`} Changing the meter resets the accent pattern.` }));
-    }
-    const setSig = (num, den, compound) => {
-      const s = S();
-      const sig = { num, den, compound: compound === undefined ? s.sig.compound : compound };
-      const same = num === s.sig.num && den === s.sig.den && sig.compound === s.sig.compound;
-      if (same) return;
-      store.set({ sig, accents: R.defaultAccents(sig) });
+    for (const [num, den] of Tm.SIGNATURES) sigPicks.append(el('button', { class: 'sig', dataset: { num, den }, text: `${num}/${den}`, onclick: () => setSig(num, den) }));
+    /* A new meter keeps BPM and tempo note (store.setMeter); the tempo note it is usually
+       counted in is offered, never applied. */
+    let suggestion = null;
+    const setGrouping = (g, sig) => store.setGrouping(g, sig);
+    const setSig = (num, den) => {
+      if (num === S().sig.num && den === S().sig.den) return;
+      suggestion = null;                      // no stale offer while the store re-renders
+      suggestion = store.setMeter({ num, den });
+      renderTempoNote(S());
     };
+    const groupPicks = $('#groupPicks'), groupInput = $('#groupInput');
+    const groupSeg = new Seg(groupPicks, (g) => setGrouping(g.split('+').map(Number)), 'g');
+    function renderGroupings(s) {
+      groupPicks.innerHTML = '';
+      for (const g of Tm.groupingOptions(s.sig)) groupPicks.append(Object.assign(el('button', { class: 'sig', dataset: { g: g.join('+') }, translate: 'no' }), { innerHTML: groupLabel(s.sig, g) }));
+      groupSeg.show(s.grouping.join('+'));
+      if (document.activeElement !== groupInput) groupInput.value = s.grouping.join('+');
+    }
+    const commitGrouping = () => {
+      const g = Tm.parseGrouping(groupInput.value, S().sig.num);
+      if (g) setGrouping(g); else { toast(I.t('The beats must add up to {#n}', { n: S().sig.num })); groupInput.value = S().grouping.join('+'); }
+    };
+    groupInput.addEventListener('change', commitGrouping);
+    groupInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { commitGrouping(); groupInput.blur(); } });
+    const tempoNotes = $('#tempoNotes');
+    for (const n of Tm.NOTES) tempoNotes.append(Object.assign(el('button', { class: 'sig nv', dataset: { note: n.id }, translate: 'no', 'aria-label': n.id }), { innerHTML: Tm.noteSvg(n.id) }));
+    const tempoSeg = new Seg(tempoNotes, (id) => { suggestion = null; store.set({ tempoNote: id }); }, 'note');
+    $('#suggestUse').addEventListener('click', () => { const id = suggestion; suggestion = null; store.set({ tempoNote: id }); });
+    $('#suggestKeep').addEventListener('click', () => { suggestion = null; renderTempoNote(S()); });
+    /* "♩. = 60", the suggestion, and what the click actually does: beat and bar in seconds */
+    function renderTempoNote(s) {
+      const tn = Tm.note(s.tempoNote), spq = Tm.secondsPerQuarter(s.bpm, s.tempoNote);
+      beatUnit.innerHTML = Tm.noteSvg(tn.id) + ' ='; beatUnit.dataset.note = tn.id;
+      tempoSeg.show(s.tempoNote);
+      $$('#tempoNotes .sig').forEach((b) => b.setAttribute('aria-label', noteName(Tm.NOTE[b.dataset.note])));
+      $('#suggest').classList.toggle('hidden', !suggestion);
+      if (suggestion) {
+        $('#suggestText').textContent = I.t('{=sig} is usually counted in {=x}', { sig: `${s.sig.num}/${s.sig.den}`, x: noteName(Tm.NOTE[suggestion], { plural: true }) });
+        const [before, after] = I.t('Use {=x}', { x: '\u0001' }).split('\u0001');      // "Use ♩." / "♩. verwenden", the note drawn
+        $('#suggestUse').innerHTML = ''; $('#suggestUse').append(before, Object.assign(document.createElement('span'), { innerHTML: Tm.noteSvg(suggestion) }), after);
+      }
+      const sec = (q) => (q * spq).toLocaleString(I.lang, { maximumFractionDigits: 3 });
+      const lens = [...new Set(Tm.layout(s.sig, s.grouping).map((b) => b.len))];
+      $('#timingLine').textContent = I.t('Beat {=a} s · bar {=b} s', { a: s.grouping.length > 1 && lens.length > 1 ? s.grouping.map((k) => sec((k * 4) / s.sig.den)).join(' + ') : sec(lens[0]), b: sec(Tm.barQuarters(s.sig)) });
+    }
     const sigNum = $('#sigNum');
     const commitSigNum = () => { const v = Math.round(+sigNum.value); if (!Number.isFinite(v) || v < 1) { sigNum.value = S().sig.num; return; } setSig(R.clamp(v, 1, 32), S().sig.den); };
     sigNum.addEventListener('change', commitSigNum);
     sigNum.addEventListener('keydown', (e) => { if (e.key === 'Enter') { commitSigNum(); sigNum.blur(); } });
     $('#sigDen').addEventListener('change', (e) => setSig(S().sig.num, +e.target.value));
-    const compoundSeg = new Seg('#compoundSeg', (v) => setSig(S().sig.num, S().sig.den, v === 'true'), 'compound');
 
     const quickSound = $('#quickSound');
     for (const v of MN.sounds.VOICES) quickSound.append(el('option', { value: v.id, text: v.name }));
@@ -565,7 +610,7 @@
       const s = S(), id = quickSound.value;
       const linked = s.soundAccent === s.soundBeat || (s.soundBeat === 'soft-wood' && s.soundAccent === 'warm-wood');
       const patch = { soundBeat: id };
-      if (linked) patch.soundAccent = id === 'soft-wood' ? 'warm-wood' : id;
+      if (linked) patch.soundAccent = id;    // accents stay in the same voice, a fifth higher
       store.set(patch);
       engine.preview(id);
     });
@@ -580,7 +625,8 @@
     /* ================= rhythm panel ================= */
     const subPicker = $('#subPicker');
     const noteIcon = (n) => {
-      const beams = { 1: 0, 2: 1, 3: 1, 4: 2, 6: 2, 8: 3 }[n];
+      const tuplet = n, beams = { 1: 0, 2: 1, 3: 1, 4: 2, 5: 2, 6: 2, 7: 2, 8: 3 }[n || 3];
+      n = n || 3;   // the meter's own pulses: three beamed notes
       const w = 54, h = 34, left = 7, span = n === 1 ? 0 : (w - 16) / (n - 1);
       const g = svg('svg', { viewBox: `0 0 ${w} ${h}` });
       for (let i = 0; i < n; i++) {
@@ -589,20 +635,21 @@
         g.append(svg('line', { x1: x + 3.1, y1: y - 1, x2: x + 3.1, y2: 8, class: 'st', 'stroke-width': 1.3 }));
       }
       for (let b = 0; b < beams; b++) g.append(svg('line', { x1: left + 3.1, y1: 8 + b * 3.4, x2: left + (n - 1) * span + 3.1, y2: 8 + b * 3.4, class: 'st', 'stroke-width': 2.4 }));
-      if (n === 3 || n === 6) { const t = svg('text', { x: w / 2, y: 5.5, 'text-anchor': 'middle', class: 'nh', 'font-size': '8', 'font-style': 'italic' }); t.textContent = n; g.append(t); }
+      if ([3, 5, 6, 7].includes(tuplet)) { const t = svg('text', { x: w / 2, y: 5.5, 'text-anchor': 'middle', class: 'nh', 'font-size': '8', 'font-style': 'italic' }); t.textContent = n; g.append(t); }
       return g;
     };
-    for (const sd of R.SUBDIVISIONS) {
-      subPicker.append(el('button', { class: 'sub-btn', dataset: { n: sd.n } },
-        noteIcon(sd.n), el('span', { class: 'sl1', translate: 'no' }), el('span', { class: 'sl2', translate: 'no' })));
+    for (const n of Tm.SUBDIVISIONS) {
+      subPicker.append(el('button', { class: 'sub-btn', dataset: { n } },
+        noteIcon(n), el('span', { class: 'sl1' }), el('span', { class: 'sl2', translate: 'no' })));
     }
-    const subSeg = new Seg(subPicker, (n) => store.set({ subdivision: +n, subPattern: new Array(+n).fill(1) }), 'n');
+    const maxPulses = (s, n = s.subdivision) => Math.max(...s.grouping.map((k) => Tm.pulsesIn(k, n)));
+    const subSeg = new Seg(subPicker, (n) => store.set({ subdivision: +n, subPattern: new Array(maxPulses(S(), +n)).fill(1) }), 'n');
     new Seg('#feelSeg').bind(store, 'feel');
     $('#subVol').addEventListener('input', (e) => store.set({ subVolume: +e.target.value }));
     const subPattern = $('#subPattern');
     function renderSubPattern(s) {
       subPattern.innerHTML = '';
-      const n = s.subdivision; const off = R.subOffsets(n, s.feel);
+      const n = maxPulses(s), off = Tm.subOffsets(n, s.feel);
       const names = { 2: I.tr('1 &').split(' '), 3: I.tr('1 trip let').split(' '), 4: I.tr('1 e & a').split(' ') };
       for (let i = 0; i < n; i++) {
         const lvl = i === 0 ? 1 : (s.subPattern[i] === undefined ? 1 : s.subPattern[i]);
@@ -615,21 +662,21 @@
         subPattern.append(c);
       }
       subPattern.classList.toggle('hidden', n === 1);
-      $('#feelNote').textContent = n === 1 ? 'Choose a subdivision to use a feel' : n % 2 ? 'Feel applies to even subdivisions' : '';
+      $('#feelNote').textContent = s.subdivision === 1 ? 'Choose a subdivision to use a feel' : n % 2 || !s.subdivision ? 'Feel applies to even subdivisions' : '';
     }
     const accentEditor = $('#accentEditor');
     function renderAccents(s) {
       accentEditor.innerHTML = '';
-      s.accents.forEach((lvl, i) => accentEditor.append(el('button', { class: 'accent-cell', dataset: { level: lvl }, 'aria-label': `Beat ${i + 1}: ${['silent', 'normal', 'medium', 'strong'][lvl]}`,
-        help: `Beat ${i + 1}: ${['silent', 'normal', 'medium accent', 'strong accent'][lvl]}::Tap to cycle strong → medium → normal → silent.`, onclick: () => {
+      s.accents.forEach((lvl, i) => accentEditor.append(el('button', { class: 'accent-cell', dataset: { level: lvl }, 'aria-label': `Beat ${i + 1}: ${['silent', 'weak', 'medium', 'strong'][lvl]}`,
+        help: `Beat ${i + 1}: ${['silent', 'weak', 'medium accent', 'strong accent'][lvl]}::Tap to cycle strong → medium → weak → silent.`, onclick: () => {
           const a = S().accents.slice(); a[i] = (a[i] + 3) % 4; store.set({ accents: a });
         } }, el('span', { class: 'bar' }), el('span', { class: 'n', text: i + 1 }))));
     }
     $('#savePattern').addEventListener('click', () => { const n = $('#patternName').value.trim() || I.tr(`${S().accents.length}-beat pattern`); store.saveAccentPattern(n); $('#patternName').value = ''; renderPatterns(); toast(`Saved pattern “${n}”`); });
-    $('#resetPattern').addEventListener('click', () => store.set({ accents: R.defaultAccents(S().sig) }));
+    $('#resetPattern').addEventListener('click', () => store.set({ accents: Tm.defaultAccents(S().sig, S().grouping) }));
     function renderPatterns() {
       const list = $('#patternList'); list.innerHTML = '';
-      const bpb = R.beatsPerBar(S().sig);
+      const bpb = S().grouping.length;
       for (const p of store.accentPatterns) {
         const fits = p.beats === bpb;
         list.append(el('div', { class: 'item' }, el('div', {}, el('div', { text: p.name, translate: 'no' }), el('div', { class: 'meta', text: `${p.beats} beats · ${p.accents.map((a) => '·-=≡'[a]).join(' ')}` })),
@@ -641,14 +688,14 @@
 
     /* ================= sound panel ================= */
     const ROLES = [
-      { key: 'soundBeat', label: 'Beat', role: 'beat', help: 'Beat voice::Plays normal and medium-accented beats, and the count-in.',
+      { key: 'soundBeat', label: 'Beat', role: 'beat', help: 'Beat voice::Plays the weak beats, the medium beats a tone higher, and the count-in.',
         status: () => 'Every beat', idle: () => false },
-      { key: 'soundAccent', label: 'Accent', role: 'accent', help: 'Accent voice::Plays the strong beats. If it is the same voice as Beat, accents are pitched lower so they still stand out.',
+      { key: 'soundAccent', label: 'Accent', role: 'accent', help: 'Accent voice::Plays the strong beats, tuned a fifth above the weak beats so the first beat always sounds highest.',
         status: (s) => (s.accents.includes(3) ? 'Strong beats' : 'No strong beat in the accent pattern'), idle: (s) => !s.accents.includes(3) },
       { key: 'soundSub', label: 'Subdivision', role: 'sub', help: 'Subdivision voice::Plays the pulses between the beats.',
-        status: (s) => (s.subdivision > 1 ? T.subLabel(s.subdivision).filter(Boolean).join(' · ') : 'Off · choose a subdivision in Rhythm'), idle: (s) => s.subdivision === 1 },
+        status: (s) => (s.subdivision !== 1 ? SUB_NAMES[s.subdivision] : 'Off · choose a subdivision in Rhythm'), idle: (s) => s.subdivision === 1 },
       { key: 'soundPoly', label: 'Polyrhythm', role: 'poly', help: 'Polyrhythm voice::Plays the second rhythm against your beats.',
-        status: (s) => (s.poly.enabled ? `${R.beatsPerBar(s.sig)}:${s.poly.against}` : 'Off · switch on Polyrhythm in Practice'), idle: (s) => !s.poly.enabled },
+        status: (s) => (s.poly.enabled ? `${s.grouping.length}:${s.poly.against}` : 'Off · switch on Polyrhythm in Practice'), idle: (s) => !s.poly.enabled },
     ];
     const roleRows = $('#roleRows');
     for (const r of ROLES) {
@@ -692,7 +739,7 @@
     const panF = (v) => (Math.abs(v) < 0.03 ? I.tr('pan:C') : I.tr(v < 0 ? 'pan:L' : 'pan:R') + Math.round(Math.abs(v) * 100));
     const levelRenders = [
       sliderRow('Master', 'masterVolume', 0, 2, pct, '#levels', 'Master::Overall loudness, including the tuning tones, up to 200%.'),
-      sliderRow('Accent', 'accentVolume', 0.3, 1.3, pct, '#levels', 'Accent::How much louder strong and medium beats are than normal beats.'),
+      sliderRow('Accent', 'accentVolume', 0.3, 1.3, pct, '#levels', 'Accent::How much louder strong and medium beats are than weak beats.'),
       sliderRow('Subdivision', 'subVolume', 0, 1, pct, '#levels', 'Subdivision::Loudness of the pulses between beats.'),
       sliderRow('Polyrhythm', 'polyVolume', 0, 1, pct, '#levels', 'Polyrhythm::Loudness of the second rhythm.'),
       sliderRow('Beat pan', 'panBeat', -1, 1, panF, '#space', 'Beat pan::Left–right position of beats, accents and the count-in.'),
@@ -718,6 +765,7 @@
         patch.bpm = patch.progressive.stages[0].bpm;
       }
       store.set(patch);
+      if (!on && k === 'timer') stopAll();
       if (on && k === 'progressive' && engine.running) engine.tempoTouched();
     }
     const toolSws = Object.fromEntries($$('[data-toggle]').map((b) => [b.dataset.toggle, new Toggle(b, (on) => toggleTool(b.dataset.toggle, on))]));
@@ -738,24 +786,36 @@
       steppers.push((s) => { if (document.activeElement !== inp) inp.value = getPath(s, path); });
     });
     $('#timerNotify').addEventListener('change', (e) => setPath('timer.notify', e.target.checked));
-    const stagesEl = $('#stages');
+    const stagesEl = $('#stages'), stageRows = [];
     function renderStages() {
-      const s = S(); stagesEl.innerHTML = '';
+      const s = S();
       const live = s.progressive.enabled && (engine.running || engine.practiceElapsed() > 0) ? stageIndexNow(s) : -1;
+      /* Keep the inputs alive while their values change. Rebuilding the rows on every store
+         update removes focus after the first native number-input step. */
+      if (stageRows.length !== s.progressive.stages.length) {
+        stagesEl.innerHTML = ''; stageRows.length = 0;
+        s.progressive.stages.forEach((st, i) => {
+          const bpm = el('input', { class: 'input narrow', type: 'number', min: 20, max: 300, value: st.bpm, 'aria-label': `Stage ${i + 1} tempo`, help: `Stage ${i + 1} tempo::BPM for this stage.` });
+          const mins = el('input', { class: 'input narrow', type: 'number', min: 0.25, max: 120, step: 0.25, value: +(st.seconds / 60).toFixed(2), 'aria-label': `Stage ${i + 1} minutes`, help: `Stage ${i + 1} length::Minutes, in quarter-minute steps; 15 seconds at least.` });
+          const upd = () => {
+            const cur = S();
+            const list = cur.progressive.stages.map((x) => Object.assign({}, x));
+            if (!list[i]) return;
+            list[i] = { bpm: R.clamp(Math.round(+bpm.value || list[i].bpm), 20, 300), seconds: Math.max(15, Math.round((+mins.value || list[i].seconds / 60) * 60)) };
+            const extra = cur.progressive.enabled && i === stageIndexNow(cur) ? { bpm: list[i].bpm } : {};
+            store.set(Object.assign({ progressive: Object.assign({}, cur.progressive, { stages: list }) }, extra));
+          };
+          bpm.addEventListener('change', upd); mins.addEventListener('change', upd);
+          const row = el('div', { class: 'stage' }, bpm, el('span', { text: 'BPM for' }), mins, el('span', { text: 'min' }),
+            el('button', { class: 'btn small ghost', text: '×', 'aria-label': `Remove stage ${i + 1}`, onclick: () => { const cur = S(); setPath('progressive.stages', cur.progressive.stages.filter((_, j) => j !== i)); } }));
+          stagesEl.append(row); stageRows.push({ row, bpm, mins });
+        });
+      }
       s.progressive.stages.forEach((st, i) => {
-        const bpm = el('input', { class: 'input narrow', type: 'number', min: 20, max: 300, value: st.bpm, 'aria-label': `Stage ${i + 1} tempo`, help: `Stage ${i + 1} tempo::BPM for this stage.` });
-        const mins = el('input', { class: 'input narrow', type: 'number', min: 0.25, max: 120, step: 0.25, value: +(st.seconds / 60).toFixed(2), 'aria-label': `Stage ${i + 1} minutes`, help: `Stage ${i + 1} length::Minutes, in quarter-minute steps; 15 seconds at least.` });
-        const upd = () => {
-          const cur = S();
-          const list = cur.progressive.stages.map((x) => Object.assign({}, x));
-          if (!list[i]) return;
-          list[i] = { bpm: R.clamp(Math.round(+bpm.value || list[i].bpm), 20, 300), seconds: Math.max(15, Math.round((+mins.value || list[i].seconds / 60) * 60)) };
-          const extra = cur.progressive.enabled && i === stageIndexNow(cur) ? { bpm: list[i].bpm } : {};
-          store.set(Object.assign({ progressive: Object.assign({}, cur.progressive, { stages: list }) }, extra));
-        };
-        bpm.addEventListener('change', upd); mins.addEventListener('change', upd);
-        stagesEl.append(el('div', { class: 'stage' + (i === live ? ' live' : '') }, bpm, el('span', { text: 'BPM for' }), mins, el('span', { text: 'min' }),
-          el('button', { class: 'btn small ghost', text: '×', 'aria-label': `Remove stage ${i + 1}`, onclick: () => { const cur = S(); setPath('progressive.stages', cur.progressive.stages.filter((_, j) => j !== i)); } })));
+        const row = stageRows[i];
+        row.row.classList.toggle('live', i === live);
+        if (document.activeElement !== row.bpm) row.bpm.value = st.bpm;
+        if (document.activeElement !== row.mins) row.mins.value = +(st.seconds / 60).toFixed(2);
       });
       const total = s.progressive.stages.reduce((a, x) => a + x.seconds, 0);
       $('#progTotal').textContent = s.progressive.stages.length ? `total ${fmt(total)}` : 'add a stage to begin';
@@ -764,7 +824,7 @@
     const ratioPicks = $('#ratioPicks');
     for (const [a, b] of [[2, 3], [3, 2], [3, 4], [4, 3], [4, 5], [5, 4]]) ratioPicks.append(el('button', { class: 'sig', dataset: { a, b }, text: `${a}:${b}`,
       help: `${a} against ${b}::${a} beats against ${b} evenly spaced pulses per bar. Sets the meter to ${a}/4 and switches Polyrhythm on.`,
-      onclick: () => store.set({ sig: { num: a, den: 4, compound: false }, accents: R.defaultAccents({ num: a, den: 4 }), poly: Object.assign({}, S().poly, { enabled: true, against: b }) }) }));
+      onclick: () => { setGrouping(new Array(a).fill(1), { num: a, den: 4 }); store.set({ poly: Object.assign({}, S().poly, { enabled: true, against: b }) }); } }));
 
     /* ================= sessions ================= */
     $('#sessionName').addEventListener('input', (e) => store.set({ sessionName: e.target.value }));
@@ -775,8 +835,8 @@
       if (!store.presets.length) { list.append(el('div', { class: 'empty', text: 'No presets yet. Set things up and save.' })); return; }
       for (const p of store.presets) {
         const d = p.data;
-        const extras = [d.subdivision > 1 ? T.subName(d.subdivision) : null, d.trainer && d.trainer.enabled ? I.tr('trainer') : null, d.silent && d.silent.enabled ? I.tr('silent bars') : null, d.poly && d.poly.enabled ? I.tr('polyrhythm') : null, d.progressive && d.progressive.enabled ? I.tr('progressive') : null].filter(Boolean).join(', ');
-        list.append(el('div', { class: 'item' }, el('div', {}, el('div', { text: p.name, translate: 'no' }), el('div', { class: 'meta', translate: 'no', text: `${d.bpm} BPM · ${d.sig.num}/${d.sig.den}${extras ? ' · ' + extras : ''}` })),
+        const extras = [d.subdivision !== undefined && d.subdivision !== 1 ? I.tr(SUB_NAMES[d.subdivision] || '') : null, d.trainer && d.trainer.enabled ? I.tr('trainer') : null, d.silent && d.silent.enabled ? I.tr('silent bars') : null, d.poly && d.poly.enabled ? I.tr('polyrhythm') : null, d.progressive && d.progressive.enabled ? I.tr('progressive') : null].filter(Boolean).join(', ');
+        list.append(el('div', { class: 'item' }, el('div', {}, el('div', { text: p.name, translate: 'no' }), el('div', { class: 'meta', translate: 'no' }, noteSpan(Tm.migrate(d).tempoNote), ` = ${d.bpm} · ${d.sig.num}/${d.sig.den}${extras ? ' · ' + extras : ''}`)),
           el('div', { class: 'acts' },
             el('button', { class: 'btn small ghost', text: 'Load', help: 'Load::Apply this preset now.', onclick: () => { if (engine.running) stopAll(); store.loadPreset(p.id); toast(`Loaded “${p.name}”`); } }),
             el('button', { class: 'btn small ghost', text: 'Update', help: 'Update::Overwrite this preset with the current settings.', onclick: () => { store.updatePreset(p.id); renderPresets(); toast('Preset updated'); } }),
@@ -802,35 +862,12 @@
         const dt = new Date(h.date);
         const when = dt.toLocaleDateString(I.lang, { month: 'short', day: 'numeric' }) + ' ' + dt.toLocaleTimeString(I.lang, { hour: '2-digit', minute: '2-digit' });
         const tempo = h.startBpm === h.endBpm ? `${h.endBpm} BPM` : `${h.startBpm} → ${h.endBpm} BPM`;
-        list.append(el('div', { class: 'item' }, el('div', { translate: 'no' }, el('div', { text: `${h.name ? h.name + ' · ' : ''}${fmt(h.duration)} · ${tempo} · ${h.sig}` }), el('div', { class: 'meta', text: `${when} · ${configText(h.config)}` }))));
+        list.append(el('div', { class: 'item' }, el('div', { translate: 'no' }, el('div', {}, `${h.name ? h.name + ' · ' : ''}${fmt(h.duration)} · `, h.note ? noteSpan(h.note) : '', h.note ? ' = ' : '', `${tempo} · ${h.sig}`), el('div', { class: 'meta', text: `${when} · ${configText(h.config)}` }))));
       }
     }
     $('#clearHistory').addEventListener('click', () => { if (confirm(I.tr('Clear the whole practice log?'))) { store.clearHistory(); todayCache = null; renderHistory(); updateClocks(); } });
 
     /* ================= tools ================= */
-    let refOn = false, genOn = false, genFreq = 440;
-    const refFreq = $('#refFreq'), refFreqV = $('#refFreqV'), genSlider = $('#genSlider'), genV = $('#genV'), genInput = $('#genInput'), genNote = $('#genNote');
-    const toneSws = { ref: new Toggle('#refSw', (on) => playTone('ref', on, S().refFreq, 0.14)), gen: new Toggle('#genSw', (on) => playTone('gen', on, genFreq, 0.12)) };
-    function setTone(name, on) { if (name === 'ref') refOn = on; else genOn = on; toneSws[name].show(on); }
-    async function playTone(name, on, hz, level) {
-      setTone(name, on);
-      const ok = await engine.tone(name, on, hz, level);
-      if (on && !ok) { setTone(name, false); toast('Audio could not start'); }
-    }
-    refFreq.addEventListener('input', () => store.set({ refFreq: +refFreq.value }));
-    $$('[data-ref]').forEach((b) => b.addEventListener('click', () => store.set({ refFreq: +b.dataset.ref })));
-    const genToSlider = (f) => Math.round((1000 * Math.log(f / 20)) / Math.log(250));
-    const sliderToGen = (v) => 20 * Math.pow(250, v / 1000);
-    const renderGen = () => {
-      genV.textContent = Math.round(genFreq * 10) / 10 + ' Hz';
-      genNote.textContent = noteName(genFreq, S().refFreq);
-      if (document.activeElement !== genInput) genInput.value = Math.round(genFreq * 10) / 10;
-      genSlider.value = genToSlider(genFreq); genSlider.style.setProperty('--fill', genSlider.value / 10 + '%');
-      engine.setToneFrequency('gen', genFreq);
-    };
-    genSlider.addEventListener('input', () => { genFreq = sliderToGen(+genSlider.value); renderGen(); });
-    genInput.addEventListener('change', () => { const v = +genInput.value; if (Number.isFinite(v) && v > 0) genFreq = R.clamp(v, 20, 5000); renderGen(); });
-    renderGen();
     const table = $('#markingTable');
     for (const m of R.MARKINGS) table.append(el('tr', { dataset: { name: m.name } }, el('td', { text: m.name }), el('td', { text: m.max >= 300 ? `${m.min}+` : `${m.min}–${m.max}` })));
     const SHORTCUTS = [['Space', 'Play / pause'], ['↑ / ↓', 'Tempo ±1 (Shift ±5, Alt ±10)'], ['T', 'Tap tempo'], ['R', 'Stop and reset'], ['M', 'Mute / unmute'], ['H', 'Help hints on / off'], ['Esc', 'Close dialogs, leave a field']];
@@ -867,25 +904,24 @@
       if (has('theme', 'palette')) { MN.themes.apply(s.theme, s.palette); renderPrefs(s); }
       if (has('textScale', 'stand', 'standScale', 'cvd', 'leftHanded', 'palette', 'floating')) { MN.themes.applyA11y(s); renderAccess(s); }
       if (has('lang', 'notation')) { if (keys) renderPrefs(s); I.set(s.lang, s.notation); }   // re-renders through onLanguage below
-      if (has('sig')) applyTerms(s);
+      if (has('sig', 'grouping', 'tempoNote')) applyTerms(s);
       if (has('mode')) document.body.classList.toggle('simple', s.mode === 'simple');
       if (has('panel')) $$('.panel').forEach((p) => p.classList.toggle('on', p.dataset.panel === s.panel));
-      if (has('bpm', 'maxBpm', 'sig')) {
-        bpmNum.textContent = s.bpm; marking.textContent = R.marking(s.bpm);
+      if (has('bpm', 'maxBpm', 'sig', 'grouping', 'tempoNote')) {
+        const mk = R.marking(Math.round(Tm.beatRate(s)));      // the Italian term describes the beat you feel
+        bpmNum.textContent = s.bpm; marking.textContent = mk;
+        renderTempoNote(s);
         slider.max = s.maxBpm; slider.value = s.bpm; slider.style.setProperty('--fill', ((s.bpm - 20) / (s.maxBpm - 20)) * 100 + '%');
         if (document.activeElement !== bpmInput) bpmInput.value = s.bpm;
-        beatUnit.textContent = R.beatUnitLabel(s.sig);
-        $$('#markingTable tr').forEach((tr) => tr.classList.toggle('now', tr.dataset.name === R.marking(s.bpm)));
+        $$('#markingTable tr').forEach((tr) => tr.classList.toggle('now', tr.dataset.name === mk));
       }
-      if (has('sig', 'accents')) {
+      if (has('sig', 'grouping', 'accents')) {
         $$('#sigPicks .sig').forEach((b) => b.classList.toggle('on', +b.dataset.num === s.sig.num && +b.dataset.den === s.sig.den));
         if (document.activeElement !== sigNum) sigNum.value = s.sig.num;
         $('#sigDen').value = s.sig.den;
-        $('#compoundSeg').classList.toggle('hidden', !R.isCompound(s.sig));
-        compoundSeg.show(!!s.sig.compound);
-        renderAccents(s); renderPatterns();
+        renderGroupings(s); applyTerms(s); renderAccents(s); renderPatterns();
       }
-      if (has('soundBeat', 'soundAccent', 'soundSub', 'soundPoly', 'subdivision', 'poly', 'accents', 'sig')) { quickSound.value = s.soundBeat; renderRoles(s); }
+      if (has('soundBeat', 'soundAccent', 'soundSub', 'soundPoly', 'subdivision', 'poly', 'accents', 'sig', 'grouping')) { quickSound.value = s.soundBeat; renderRoles(s); }
       if (has('masterVolume', 'accentVolume', 'subVolume', 'polyVolume', 'panBeat', 'panSub', 'panPoly', 'room')) {
         $('#masterVol').value = s.masterVolume; $('#masterVol').style.setProperty('--fill', (s.masterVolume / 2) * 100 + '%');
         $('#masterVol').setAttribute('aria-valuetext', pct(s.masterVolume));
@@ -899,29 +935,30 @@
         ringWrap.classList.toggle('hidden-sub', s.visual === 'minimal');
         if (s.visual === 'off') resetVisual();
       }
-      if (has('subdivision', 'subPattern', 'feel')) {
+      if (has('subdivision', 'subPattern', 'feel', 'grouping')) {
         subSeg.show(s.subdivision);
         renderSubPattern(s);
       }
-      if (has('silent', 'trainer', 'progressive', 'poly', 'timer', 'sig')) {
+      if (has('silent', 'trainer', 'progressive', 'poly', 'timer', 'sig', 'grouping')) {
         for (const k of ['silent', 'trainer', 'progressive', 'poly', 'timer']) {
           toolSws[k].show(s[k].enabled).node.closest('.feature').classList.toggle('enabled', s[k].enabled);
         }
         steppers.forEach((f) => f(s));
         $('#timerNotify').checked = s.timer.notify;
         $('#trainerDir').textContent = s.trainer.target === s.trainer.start ? '(start equals target)' : s.trainer.target > s.trainer.start ? '(speeding up)' : '(slowing down)';
-        $$('#ratioPicks .sig').forEach((b) => b.classList.toggle('on', s.poly.enabled && +b.dataset.a === R.beatsPerBar(s.sig) && +b.dataset.b === s.poly.against));
+        $$('#ratioPicks .sig').forEach((b) => b.classList.toggle('on', s.poly.enabled && +b.dataset.a === s.grouping.length && +b.dataset.b === s.poly.against));
         renderStages();
+        updateClocks();
+        syncTransport();
       }
-      if (has('bpm', 'muted', 'silent', 'trainer', 'progressive', 'poly', 'timer', 'sig')) renderStatus();
-      if (has('refFreq')) { refFreq.value = s.refFreq; refFreqV.textContent = s.refFreq + ' Hz'; refFreq.style.setProperty('--fill', ((s.refFreq - 430) / 20) * 100 + '%'); engine.setToneFrequency('ref', s.refFreq); renderGen(); }
+      if (has('bpm', 'muted', 'silent', 'trainer', 'progressive', 'poly', 'timer', 'sig', 'grouping')) renderStatus();
       if (has('sessionName') && document.activeElement !== $('#sessionName')) $('#sessionName').value = s.sessionName;
       buildRing(s);
     }
     store.subscribe((s, patch) => { render(s, patch); engine.applySettings(s); });
     /* After a language or notation change: everything that names note values or is built
        from several translated pieces is drawn again (plain text is re-translated by i18n). */
-    I.onChange(() => { const s = S(); applyTerms(s); renderPrefs(s); renderRoles(s); renderSubPattern(s); renderPresets(); renderHistory(); renderPatterns(); renderStatus(); levelRenders.forEach((f) => f(s)); });
+    I.onChange(() => { const s = S(); applyTerms(s); renderTempoNote(s); renderPrefs(s); renderRoles(s); renderSubPattern(s); renderPresets(); renderHistory(); renderPatterns(); renderStatus(); levelRenders.forEach((f) => f(s)); });
     /* the floating metronome (js/metronome/mini.js) drives the same controls as the page */
     if (MN.mini) MN.mini.init({
       store, engine, toast, pump, setBpm, start, pause, stop: stopAll,

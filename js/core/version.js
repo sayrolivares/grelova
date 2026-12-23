@@ -3,7 +3,7 @@
   const MN = (root.MN = root.MN || {});
   MN.APP = Object.freeze({
     name: 'Grelova',
-    version: '3.1.0',
+    version: '3.2.1',
     released: 'December 2026',
     links: Object.freeze({ x: 'https://x.com/segfaultetude' }),
   });

@@ -1,6 +1,7 @@
 /* metronome/sounds.js — synthesized, non-fatiguing metronome voices.
    Every voice: play(ctx, time, dest, opts) → array of nodes to stop on cancel.
-   opts: { pitch: multiplier, vel: 0..1 } */
+   opts: { pitch: multiplier, vel: 0..1 }. `f` is a voice's nominal pitch in Hz (its main tone, or
+   the centre of a click), so voices can be tuned against each other (engine.js, accents). */
 (function (root) {
   const MN = (root.MN = root.MN || {});
 
@@ -50,48 +51,48 @@
   }
 
   const VOICES = [
-    { id: 'soft-wood', desc: 'Light, rounded wooden knock', name: 'Soft woodblock', play: (c, t, d, { pitch = 1, vel = 1 }) => [
+    { id: 'soft-wood', f: 880, desc: 'Light, rounded wooden knock', name: 'Soft woodblock', play: (c, t, d, { pitch = 1, vel = 1 }) => [
       ...tone(c, t, d, { freq: 880 * pitch, peak: 0.55 * vel, attack: 0.002, decay: 0.05, glide: 0.012, glideTo: 640 * pitch }),
       ...burst(c, t, d, { peak: 0.3 * vel, decay: 0.025, freq: 1500 * pitch, q: 5, lp: 4500 }),
     ] },
-    { id: 'warm-wood', desc: 'Deeper, fuller wooden knock', name: 'Warm woodblock', play: (c, t, d, { pitch = 1, vel = 1 }) => [
+    { id: 'warm-wood', f: 620, desc: 'Deeper, fuller wooden knock', name: 'Warm woodblock', play: (c, t, d, { pitch = 1, vel = 1 }) => [
       ...tone(c, t, d, { freq: 620 * pitch, peak: 0.6 * vel, attack: 0.003, decay: 0.07, glide: 0.015, glideTo: 450 * pitch }),
       ...tone(c, t, d, { freq: 1240 * pitch, peak: 0.12 * vel, attack: 0.002, decay: 0.03 }),
       ...burst(c, t, d, { peak: 0.22 * vel, decay: 0.03, freq: 1100 * pitch, q: 4, lp: 3500 }),
     ] },
-    { id: 'muted-piano', desc: 'Short, damped piano note', name: 'Muted piano', play: (c, t, d, { pitch = 1, vel = 1 }) => [
+    { id: 'muted-piano', f: 523, desc: 'Short, damped piano note', name: 'Muted piano', play: (c, t, d, { pitch = 1, vel = 1 }) => [
       ...tone(c, t, d, { freq: 523.25 * pitch, peak: 0.45 * vel, attack: 0.004, decay: 0.18 }),
       ...tone(c, t, d, { freq: 1046.5 * pitch, peak: 0.12 * vel, attack: 0.003, decay: 0.09 }),
       ...tone(c, t, d, { freq: 1569.75 * pitch, peak: 0.05 * vel, attack: 0.003, decay: 0.05 }),
       ...burst(c, t, d, { peak: 0.06 * vel, decay: 0.01, freq: 2000, q: 1, lp: 3000 }),
     ] },
-    { id: 'felt-piano', desc: 'Mellow soft-hammer piano', name: 'Felt piano', play: (c, t, d, { pitch = 1, vel = 1 }) => [
+    { id: 'felt-piano', f: 262, desc: 'Mellow soft-hammer piano', name: 'Felt piano', play: (c, t, d, { pitch = 1, vel = 1 }) => [
       ...tone(c, t, d, { freq: 261.63 * pitch, peak: 0.5 * vel, attack: 0.008, decay: 0.28, type: 'triangle' }),
       ...tone(c, t, d, { freq: 523.25 * pitch, peak: 0.1 * vel, attack: 0.006, decay: 0.14 }),
     ] },
-    { id: 'soft-click', desc: 'Quiet, dry click', name: 'Soft acoustic click', play: (c, t, d, { pitch = 1, vel = 1 }) => [
+    { id: 'soft-click', f: 1400, desc: 'Quiet, dry click', name: 'Soft acoustic click', play: (c, t, d, { pitch = 1, vel = 1 }) => [
       ...burst(c, t, d, { peak: 0.45 * vel, decay: 0.012, freq: 1800 * pitch, q: 2.5, lp: 3800 }),
       ...tone(c, t, d, { freq: 1000 * pitch, peak: 0.15 * vel, attack: 0.001, decay: 0.012 }),
     ] },
-    { id: 'rim-click', desc: 'Light stick on a rim', name: 'Gentle rim click', play: (c, t, d, { pitch = 1, vel = 1 }) => [
+    { id: 'rim-click', f: 2000, desc: 'Light stick on a rim', name: 'Gentle rim click', play: (c, t, d, { pitch = 1, vel = 1 }) => [
       ...burst(c, t, d, { peak: 0.4 * vel, decay: 0.02, freq: 2400 * pitch, q: 3, lp: 5000 }),
       ...tone(c, t, d, { freq: 1700 * pitch, peak: 0.18 * vel, attack: 0.001, decay: 0.02, glide: 0.01, glideTo: 1200 * pitch }),
     ] },
-    { id: 'marimba', desc: 'Warm mallet tone, short ring', name: 'Marimba', play: (c, t, d, { pitch = 1, vel = 1 }) => [
+    { id: 'marimba', f: 440, desc: 'Warm mallet tone, short ring', name: 'Marimba', play: (c, t, d, { pitch = 1, vel = 1 }) => [
       ...tone(c, t, d, { freq: 440 * pitch, peak: 0.5 * vel, attack: 0.003, decay: 0.3 }),
       ...tone(c, t, d, { freq: 1760 * pitch, peak: 0.14 * vel, attack: 0.002, decay: 0.08 }),
       ...burst(c, t, d, { peak: 0.1 * vel, decay: 0.008, freq: 1200, q: 2, lp: 2500 }),
     ] },
-    { id: 'bell', desc: 'Clear chime, longer tail', name: 'Bell', play: (c, t, d, { pitch = 1, vel = 1 }) => [
+    { id: 'bell', f: 880, desc: 'Clear chime, longer tail', name: 'Bell', play: (c, t, d, { pitch = 1, vel = 1 }) => [
       ...tone(c, t, d, { freq: 880 * pitch, peak: 0.3 * vel, attack: 0.003, decay: 0.55 }),
       ...tone(c, t, d, { freq: 880 * 2.0 * pitch, peak: 0.1 * vel, attack: 0.003, decay: 0.35 }),
       ...tone(c, t, d, { freq: 880 * 2.76 * pitch, peak: 0.06 * vel, attack: 0.003, decay: 0.25 }),
     ] },
-    { id: 'analog-pulse', desc: 'Low, soft synth thump', name: 'Subtle analog pulse', play: (c, t, d, { pitch = 1, vel = 1 }) => [
+    { id: 'analog-pulse', f: 180, desc: 'Low, soft synth thump', name: 'Subtle analog pulse', play: (c, t, d, { pitch = 1, vel = 1 }) => [
       ...tone(c, t, d, { freq: 180 * pitch, peak: 0.7 * vel, attack: 0.004, decay: 0.07, glide: 0.04, glideTo: 120 * pitch }),
       ...tone(c, t, d, { freq: 360 * pitch, peak: 0.1 * vel, attack: 0.003, decay: 0.03 }),
     ] },
-    { id: 'tick', desc: 'Classic mechanical tick', name: 'Traditional tick', play: (c, t, d, { pitch = 1, vel = 1 }) => [
+    { id: 'tick', f: 2600, desc: 'Classic mechanical tick', name: 'Traditional tick', play: (c, t, d, { pitch = 1, vel = 1 }) => [
       ...burst(c, t, d, { peak: 0.5 * vel, decay: 0.014, freq: 3000 * pitch, q: 1.5, lp: 6000 }),
       ...tone(c, t, d, { freq: 2300 * pitch, peak: 0.12 * vel, attack: 0.001, decay: 0.01 }),
       ...tone(c, t, d, { freq: 420 * pitch, peak: 0.2 * vel, attack: 0.002, decay: 0.04 }),

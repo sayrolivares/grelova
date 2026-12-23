@@ -16,21 +16,9 @@
 <script src="js/core/notation.js"></script>
 <script src="js/core/i18n.js"></script>
 <script src="js/locales/en.js"></script>
-<style>
-  .page { max-width: 640px; margin: 0 auto; padding: 22px 22px 40px; }
-  .page header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 36px; }
-  .page .back { color: var(--muted); text-decoration: none; font-size: 14px; padding: 8px 14px; background: var(--surface-2); border-radius: 999px; }
-  .page .back:hover { color: var(--text); }
-  .page h1 { font-weight: 700; font-size: clamp(30px, 6vw, 40px); letter-spacing: -.025em; margin: 0 0 18px; }
-  .page h3 { margin: 28px 0 6px; font-size: 15px; font-weight: 600; }
-  .page p { color: var(--muted); line-height: 1.65; margin: 0 0 12px; max-width: 62ch; }
-  .page p.lead { color: var(--text); font-size: 17px; line-height: 1.6; }
-  .page a { color: var(--accent); text-underline-offset: 3px; }
-  .page .updated { font-size: 13px; color: var(--faint); margin-top: 30px; }
-</style>
 </head>
 <body>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+<svg class="svg-defs" width="0" height="0" aria-hidden="true" focusable="false">
   <symbol id="logo-mark" viewBox="250 122 754 1001">
   <circle cx="623" cy="460" r="333" fill="#BC834B"/>
   <path fill="#1F3337" d="M 510,305 Q 535,255 590,255 L 665,255 Q 720,255 745,305
@@ -74,7 +62,7 @@
 </svg>
 <main class="page privacy-body">
   <header>
-    <a class="brand-btn" href="./" style="text-decoration:none;color:var(--text)"><svg class="logo" aria-hidden="true" focusable="false"><use href="#logo-mark" width="100%" height="100%"/></svg><span class="brand-name">Grelova</span></a>
+    <a class="brand-btn" href="./"><svg class="logo" aria-hidden="true" focusable="false"><use href="#logo-mark" width="100%" height="100%"/></svg><span class="brand-name">Grelova</span></a>
     <a class="back" href="./">Back to the app</a>
   </header>
   <h1>Privacy</h1>

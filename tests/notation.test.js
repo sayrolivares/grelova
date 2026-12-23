@@ -29,13 +29,13 @@ test('another notation shows the language’s name in parentheses', () => {
   /* note values: the language’s word first, the system’s in parentheses */
   assert.equal(N.note(4), 'negra (Viertelnote)');
   assert.equal(N.a(N.note(4)), 'una negra (Viertelnote)');
-  assert.deepEqual(N.subLabel(4), ['Semicorcheas', 'Sechzehntel']);
+  assert.equal(N.note(8, { dotted: true, plural: true }), 'corcheas con puntillo (punktierte Achtelnoten)');
   use('en-GB', 'de');
   assert.equal(N.note(4), 'crotchet (Viertelnote)');
   assert.equal(N.display(71, false).full, 'H4 (B4)');
   use('en', 'uk');
   assert.equal(N.note(4), 'quarter note (crotchet)');
-  assert.equal(N.subName(2), 'eighths (quavers)');
+  assert.equal(N.note(4, { dotted: true }), 'dotted quarter note (dotted crotchet)');
   assert.equal(N.display(71, false).full, 'B4', 'same letters: no gloss');
   /* names that differ only by an accent get no gloss */
   use('it', 'fr'); assert.equal(N.pitchClass(2, false, true), 'Ré');
