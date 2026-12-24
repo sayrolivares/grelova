@@ -106,7 +106,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 @media (max-width: 1099px) { .simple .workspace > .tools { display: none; } }   /* phones and tablets: the tools are in Advanced */
 @media (min-width: 760px) and (max-width: 1099px) {
   .workspace { grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); grid-template-areas: "face settings" "tools tools"; align-items: start; }
-  .workspace > .quick { position: sticky; top: 72px; }
+  /* Tools span both columns below this row; a sticky settings card would be
+     overlapped by them while scrolling. Keep the card in normal flow. */
+  .workspace > .quick { position: static; }
   :root[data-lefty] .tuner.workspace { grid-template-columns: minmax(280px, 340px) minmax(0, 1fr); grid-template-areas: "settings face" "tools tools"; }
 }
 /* desktop: the whole window, no page scroll; the two side columns scroll on their own */

@@ -140,6 +140,28 @@ t('desktop: the whole window, tool in the middle, tools on the left and settings
     }
   }
 });
+t('tablet: scrolling tools does not overlap the settings column', async () => {
+  for (const [w, h] of [[768, 1024], [1024, 768]]) {
+    const { page, done } = await open({ viewport: { width: w, height: h }, mobile: true,
+      init: () => localStorage.setItem('metronome.v1.settings', JSON.stringify({ lang: 'en', help: false, mode: 'advanced' })) });
+    for (const view of ['tuner', 'metronome']) {
+      await page.evaluate((v) => MN.views.show(v), view);
+      await page.evaluate((v) => {
+        const tools = document.querySelector('#view-' + v + ' .tools');
+        scrollTo(0, tools.getBoundingClientRect().top + scrollY + 100);
+      }, view);
+      await page.waitForTimeout(50);
+      const overlaps = await page.evaluate((v) => {
+        const section = document.querySelector('#view-' + v);
+        const a = section.querySelector('.quick').getBoundingClientRect();
+        const b = section.querySelector('.tools').getBoundingClientRect();
+        return Math.min(a.right, b.right) > Math.max(a.left, b.left) && Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top);
+      }, view);
+      assert.ok(!overlaps, `${w}×${h} ${view}: tools overlap the sticky settings card`);
+    }
+    await done();
+  }
+});
 t('low E, 12 ¢ flat: E2, −12 ¢, "Tune up", low E string selected automatically', async () => {
   const { page, done } = await open({ audio: 'e2-flat.wav' });
   const r = await listen(page);
