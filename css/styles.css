@@ -257,7 +257,7 @@ kbd { font-family: var(--font); background: var(--surface-2); border-radius: 6px
 .pill.warn .pl::before { background: var(--danger); }
 
 /* quick settings */
-.sig-picks, .ratio-picks { display: flex; flex-wrap: wrap; gap: 6px; }
+.sig-picks { display: flex; flex-wrap: wrap; gap: 6px; }
 .sig { min-width: 46px; padding: 7px 9px; border-radius: var(--radius-s); font-weight: 500; font-variant-numeric: tabular-nums; text-align: center; }
 .nv-ico { width: .75em; height: 1em; vertical-align: -.16em; fill: currentColor; overflow: visible; }   /* a drawn note value (timing.notePath) */
 .sig.nv { min-width: 38px; padding: 6px 7px; font-size: calc(20px * var(--fs)); line-height: 1; }

@@ -186,6 +186,17 @@ t('polyrhythm pulses are evenly spaced across the bar (3 against 4)', async () =
   for (let i = 0; i < 6; i++) assert.ok(close(poly[i], i * (2 / 3)), `pulse ${i} at ${poly[i]}`);
 });
 
+t('polyrhythm follows a custom 6/4 meter and the configured tempo', async () => {
+  const { log, run, e, t0 } = await rig({ bpm: 120, tempoNote: 'q', sig: { num: 6, den: 4 }, grouping: [1, 1, 1, 1, 1, 1], accents: [3, 1, 1, 1, 1, 1], poly: { enabled: true, against: 5 } });
+  run(6.1); e.stop();
+  const bar = Tm.barSeconds({ num: 6, den: 4 }, 120, 'q');
+  assert.equal(bar, 3);
+  const poly = log.filter((x) => x.role === 'poly').map((x) => x.time - t0);
+  for (let i = 0; i < 10; i++) assert.ok(close(poly[i], i * (bar / 5)), `6/4 pulse ${i} at ${poly[i]}`);
+  const beats = log.filter((x) => x.role === 'accent' || x.role === 'beat').map((x) => x.time - t0);
+  for (let i = 1; i < 12; i++) assert.ok(close(beats[i] - beats[i - 1], 0.5), `6/4 beat ${i}`);
+});
+
 t('a faster tempo late in a slow beat loses no click', async () => {
   const r = await rig({ bpm: 30, sig: { num: 4, den: 4 }, accents: [3, 1, 1, 1] });
   r.run(1.9); r.store.set({ bpm: 300 });

@@ -821,11 +821,6 @@
       $('#progTotal').textContent = s.progressive.stages.length ? `total ${fmt(total)}` : 'add a stage to begin';
     }
     $('#addStage').addEventListener('click', () => { const st = S().progressive.stages; const last = st[st.length - 1] || { bpm: S().bpm - 5, seconds: 120 }; setPath('progressive.stages', [...st, { bpm: Math.min(300, last.bpm + 5), seconds: last.seconds }]); });
-    const ratioPicks = $('#ratioPicks');
-    for (const [a, b] of [[2, 3], [3, 2], [3, 4], [4, 3], [4, 5], [5, 4]]) ratioPicks.append(el('button', { class: 'sig', dataset: { a, b }, text: `${a}:${b}`,
-      help: `${a} against ${b}::${a} beats against ${b} evenly spaced pulses per bar. Sets the meter to ${a}/4 and switches Polyrhythm on.`,
-      onclick: () => { setGrouping(new Array(a).fill(1), { num: a, den: 4 }); store.set({ poly: Object.assign({}, S().poly, { enabled: true, against: b }) }); } }));
-
     /* ================= sessions ================= */
     $('#sessionName').addEventListener('input', (e) => store.set({ sessionName: e.target.value }));
     $('#sessionName').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#savePreset').click(); });
@@ -946,7 +941,6 @@
         steppers.forEach((f) => f(s));
         $('#timerNotify').checked = s.timer.notify;
         $('#trainerDir').textContent = s.trainer.target === s.trainer.start ? '(start equals target)' : s.trainer.target > s.trainer.start ? '(speeding up)' : '(slowing down)';
-        $$('#ratioPicks .sig').forEach((b) => b.classList.toggle('on', s.poly.enabled && +b.dataset.a === s.grouping.length && +b.dataset.b === s.poly.against));
         renderStages();
         updateClocks();
         syncTransport();

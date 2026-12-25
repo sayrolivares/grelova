@@ -354,6 +354,26 @@ t('practice timer has a synchronized play/pause button and countdown', async () 
   await done();
 });
 
+t('polyrhythm is a custom Practice chip that keeps the selected meter and tempo', async () => {
+  const { page, done } = await open({ viewport: { width: 1280, height: 860 }, mobile: false, hash: '#metronome',
+    init: () => localStorage.setItem('metronome.v1.settings', JSON.stringify({ lang: 'en', help: false, mode: 'advanced', panel: 'practice', bpm: 120, tempoNote: 'q', sig: { num: 4, den: 4 }, grouping: [1, 1, 1, 1], poly: { enabled: true, against: 3 } })) });
+  const controls = await page.evaluate(() => ({
+    first: document.querySelector('[data-panel="practice"] .panel-grid').firstElementChild.id,
+    presets: document.querySelectorAll('#ratioPicks').length,
+    max: document.querySelector('[data-stepper="poly.against"]').dataset.max,
+  }));
+  assert.deepEqual(controls, { first: 'fPoly', presets: 0, max: '30' });
+  await page.evaluate(() => document.querySelector('#sigPicks [data-num="6"][data-den="4"]').click());
+  assert.deepEqual(await page.evaluate(() => {
+    const s = metronome.store.get();
+    return { sig: s.sig, bpm: s.bpm, tempoNote: s.tempoNote, grouping: s.grouping, poly: s.poly };
+  }), { sig: { num: 6, den: 4 }, bpm: 120, tempoNote: 'q', grouping: [1, 1, 1, 1, 1, 1], poly: { enabled: true, against: 3 } });
+  const input = page.locator('[data-stepper="poly.against"] input');
+  await input.fill('31'); await input.press('Enter');
+  assert.equal(await page.evaluate(() => metronome.store.get().poly.against), 30, 'the stepper caps custom pulses at 30');
+  await done();
+});
+
 t('progressive BPM and minute inputs keep stepping without losing focus', async () => {
   const { page, done } = await open({ viewport: { width: 1280, height: 860 }, mobile: false, hash: '#metronome',
     init: () => localStorage.setItem('metronome.v1.settings', JSON.stringify({ lang: 'en', help: false, mode: 'advanced', panel: 'practice', progressive: { enabled: true, stages: [{ bpm: 60, seconds: 120 }, { bpm: 65, seconds: 120 }] } })) });

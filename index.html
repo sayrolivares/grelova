@@ -446,6 +446,12 @@
   <!-- Practice -->
   <section class="panel" data-panel="practice">
     <div class="panel-grid">
+      <div class="feature" id="fPoly">
+        <div class="head"><strong>Polyrhythm</strong><button class="switch" data-toggle="poly" aria-label="Polyrhythm" data-help="Polyrhythm::A second voice plays evenly spaced pulses across each bar, against your beats. It is drawn on the inner ring."></button></div>
+        <div class="body">
+          <span class="stepper" data-stepper="poly.against" data-min="2" data-max="30" data-help="Pulses per bar::How many evenly spaced pulses the second voice plays in each bar, against the current meter."></span> pulses per bar
+        </div>
+      </div>
       <div class="feature" id="fSilent">
         <div class="head"><strong>Silent bars</strong><button class="switch" data-toggle="silent" aria-label="Silent bars" data-help="Silent bars::The click plays some bars, then drops out completely (beats, subdivisions and polyrhythm) for some bars. Keep the pulse in your head and check yourself when it returns."></button></div>
         <div class="body">Play <span class="stepper" data-stepper="silent.play" data-min="1" data-max="32" data-help="Bars played::How many bars sound before the silence."></span> bars, mute <span class="stepper" data-stepper="silent.silence" data-min="1" data-max="32" data-help="Bars muted::How many bars stay silent."></span> bars</div>
@@ -457,13 +463,6 @@
       <div class="feature span" id="fProg">
         <div class="head"><strong>Progressive practice</strong><button class="switch" data-toggle="progressive" aria-label="Progressive practice" data-help="Progressive practice::A list of tempos, each held for a set time; the metronome moves on by itself. While it is on, the main tempo controls edit the current stage."></button></div>
         <div class="body"><div class="stages" id="stages"></div><button class="btn small" id="addStage" data-help="Add stage::Adds a stage 5 BPM faster than the last one, with the same length.">Add stage</button><span class="note" id="progTotal"></span></div>
-      </div>
-      <div class="feature" id="fPoly">
-        <div class="head"><strong>Polyrhythm</strong><button class="switch" data-toggle="poly" aria-label="Polyrhythm" data-help="Polyrhythm::A second voice plays evenly spaced pulses across each bar, against your beats. It is drawn on the inner ring."></button></div>
-        <div class="body">
-          <div class="ratio-picks" id="ratioPicks"></div>
-          <span>Custom: <span class="stepper" data-stepper="poly.against" data-min="2" data-max="12" data-help="Pulses per bar::How many evenly spaced pulses the second voice plays in each bar, against the current meter."></span> pulses per bar</span>
-        </div>
       </div>
       <div class="feature" id="fTimer">
         <div class="head"><strong>Practice timer</strong><button class="switch" data-toggle="timer" aria-label="Practice timer" data-help="Practice timer::Stops the metronome after this much practice time and saves the run. Count-ins and pauses don't count."></button></div>

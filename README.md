@@ -65,7 +65,7 @@ The app opens directly on the metronome; there is no tool-picker step. The heade
 - **Silent bars:** the click drops out for a few bars so you can check your inner pulse
 - **Tempo trainer:** speeds up (or slows down) by a step every few bars until it reaches a target
 - **Progressive practice:** a list of tempos, each held for a set time, with automatic changes between them
-- **Polyrhythms:** 2:3, 3:2, 3:4, 4:3, 4:5 or any custom ratio
+- **Polyrhythms:** fully custom pulses per bar (2–30), following the selected meter and tempo
 - **Practice timer** with play/pause, a remaining-time counter, reset and a gentle chime when time is up. Reset or switching the timer off stops the metronome and restores the configured duration
 - **Floating metronome:** a small widget with the beats, time signature, tempo ± and play/stop. It pops out over your other tabs and apps (picture-in-picture) and docks in a corner of the page when you scroll away
 
